@@ -7,18 +7,21 @@ import json
 import os
 import re
 import zipfile
+from collections.abc import Mapping
 from dataclasses import asdict
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Mapping
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
-from support_graph.evaluation.contracts import (
-    DatasetRef,
-    ExperimentSnapshot,
-    GateResult,
-    LangSmithGateway,
-)
-from support_graph.evaluation.policy import RegressionPolicy
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from support_graph.evaluation.contracts import (
+        DatasetRef,
+        ExperimentSnapshot,
+        GateResult,
+        LangSmithGateway,
+    )
+    from support_graph.evaluation.policy import RegressionPolicy
 
 _MARKER_KEY = "support_graph_baseline"
 _MEMBERS = (
@@ -100,17 +103,18 @@ async def promote_baseline(
     _validate_promotion(experiment, policy)
     output_path = _export_path(experiment, output_dir)
     existing = experiment.metadata.get(_MARKER_KEY)
-    if isinstance(existing, Mapping) and _marker_matches_experiment(
-        existing, experiment
+    if (
+        isinstance(existing, Mapping)
+        and _marker_matches_experiment(existing, experiment)
+        and output_path.is_file()
     ):
-        if output_path.is_file():
-            verify_baseline_export(output_path)
-            if _file_sha256(output_path) == existing.get("export_sha256"):
-                return experiment
+        verify_baseline_export(output_path)
+        if _file_sha256(output_path) == existing.get("export_sha256"):
+            return experiment
 
     exported = await export_baseline(gateway, experiment_id, output_dir=output_dir)
     export_sha256 = _file_sha256(exported)
-    timestamp = (promoted_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    timestamp = (promoted_at or datetime.now(UTC)).astimezone(UTC)
     marker = {
         "schema_version": "1",
         "experiment_id": experiment.id,
@@ -159,7 +163,7 @@ def _eligible_promotion_time(
         return None
     if parsed.tzinfo is None:
         return None
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def _marker_matches_experiment(
@@ -304,7 +308,7 @@ def _summary_bytes(
     status = comparison.status if comparison is not None else "not_compared"
     return (
         f"# SupportGraph baseline\n\nExperiment: {experiment.id}\nStatus: {status}\n"
-    ).encode("utf-8")
+    ).encode()
 
 
 def _parse_checksums(value: bytes) -> dict[str, str]:

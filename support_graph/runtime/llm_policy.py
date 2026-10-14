@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt
 from tenacity.wait import wait_exponential_jitter
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 __all__ = [
     "LLMCallTimeoutError",
@@ -112,6 +114,6 @@ async def ainvoke_with_retry(
                 return await operation()
             try:
                 return await asyncio.wait_for(operation(), timeout=timeout_seconds)
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 raise LLMCallTimeoutError(timeout_seconds) from exc
     raise RuntimeError("LLM retry policy exhausted without returning or raising.")

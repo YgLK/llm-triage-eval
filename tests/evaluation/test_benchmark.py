@@ -1,8 +1,8 @@
-from tests._fixtures import _chunk
 from support_graph.evaluation.benchmark import (
     benchmark_embeddings,
     select_benchmark_records,
 )
+from tests._fixtures import _chunk
 
 
 def test_select_benchmark_records_is_deterministic_and_sized() -> None:

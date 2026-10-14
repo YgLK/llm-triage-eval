@@ -4,12 +4,12 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
+from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
 from support_graph.evaluation.model_ab import (
     fallback_count_for_result,
     run_compatibility_gate_async,
     runtime_error_count_for_result,
 )
-from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
 
 
 def test_fallback_count_for_result_sums_across_predictions() -> None:

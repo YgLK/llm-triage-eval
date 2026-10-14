@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from support_graph.cli import handlers as cli
 from support_graph.evaluation import experiment
 from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _smoke10_examples() -> list[dict]:
@@ -118,7 +120,7 @@ def test_smoke10_variants_are_tagged_hosted_experiments(
 ) -> None:
     settings = make_settings(project_root=tmp_path)
     settings.runtime.validate_for_hosted_eval = lambda: None
-    fixed_now = datetime(2026, 3, 18, 14, 30, tzinfo=timezone.utc)
+    fixed_now = datetime(2026, 3, 18, 14, 30, tzinfo=UTC)
 
     monkeypatch.setattr(
         experiment,

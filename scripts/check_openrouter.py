@@ -16,7 +16,6 @@ from support_graph.providers import (
     embedding_provider,
 )
 
-
 DEFAULT_CHAT_PROMPT = "Reply with exactly OK."
 DEFAULT_EMBED_TEXT = "support graph openrouter check"
 

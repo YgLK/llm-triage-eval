@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import NAMESPACE_URL, uuid5
 
-from support_graph.evaluation.contracts import DatasetRef, LangSmithGateway
+if TYPE_CHECKING:
+    from support_graph.evaluation.contracts import DatasetRef, LangSmithGateway
 
 
 def canonical_dataset_payload(examples: list[dict[str, Any]]) -> bytes:

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from support_graph.runtime import traces
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_load_trace_events_missing_returns_empty_list(tmp_path: Path) -> None:

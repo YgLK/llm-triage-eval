@@ -7,7 +7,6 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-
 _PATH_SAFE_PATTERN = re.compile(r"[^a-z0-9]+")
 EVAL_RUN_REQUIRED_FILES = (
     "manifest.json",

@@ -3,32 +3,37 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from support_graph.providers import (
     DEFAULT_OPENROUTER_BASE_URL,
     Provider,
+)
+from support_graph.providers import (
     chat_provider as resolved_chat_provider,
+)
+from support_graph.providers import (
     embedding_provider as resolved_embedding_provider,
 )
 from support_graph.types import Domain, DomainLike
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from support_graph.config.settings import Settings
 
 __all__ = [
-    "ConfigValidationError",
-    "RuntimeConfig",
-    "RuntimeExperimentOverrides",
-    "apply_runtime_experiment_overrides",
-    "build_runtime_config",
     "DEFAULT_CONTENT_ONLY_REASONING",
     "DEFAULT_NEIGHBOR_EXPANSION",
     "DEFAULT_RETRIEVAL_RERANK",
     "MISSING_LANGSMITH_API_KEY",
     "MISSING_LANGSMITH_PROJECT",
     "MISSING_LANGSMITH_TRACING",
+    "ConfigValidationError",
+    "RuntimeConfig",
+    "RuntimeExperimentOverrides",
+    "apply_runtime_experiment_overrides",
+    "build_runtime_config",
 ]
 
 DEFAULT_RETRIEVAL_RERANK = True

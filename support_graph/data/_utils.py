@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import TYPE_CHECKING
 
 from support_graph.types import Domain, DomainLike, parse_domain
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 __all__ = ["normalize_domains"]
 

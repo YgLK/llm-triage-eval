@@ -3,41 +3,44 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from langchain_community.retrievers import BM25Retriever
 from langchain_postgres import PGVector
 from stop_words import get_stop_words
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.retrieval.index import (
     build_collection_name,
     build_embeddings,
     normalize_postgres_connection,
     validate_index_config,
 )
-from support_graph.types import (
-    ChunkRecord,
-    Example,
-    NormalizedRetrievalHit,
-    QueryContext,
-    QueryContextTurn,
-    RetrieverLike,
-    VectorStoreLike,
-)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from support_graph.config.runtime import RuntimeConfig
+    from support_graph.types import (
+        ChunkRecord,
+        Example,
+        NormalizedRetrievalHit,
+        QueryContext,
+        QueryContextTurn,
+        RetrieverLike,
+        VectorStoreLike,
+    )
 
 __all__ = [
     "RetrievalMode",
-    "build_query_context",
-    "build_query",
+    "build_keyword_retriever",
     "build_legacy_query",
     "build_metadata_filter",
+    "build_query",
+    "build_query_context",
+    "get_vectorstore",
     "normalize_retrieval_hits",
     "rerank_retrieval_hits",
     "retrieve_chunks",
-    "get_vectorstore",
-    "build_keyword_retriever",
 ]
 
 RetrievalMode = Literal["dense", "keyword", "hybrid"]
@@ -413,7 +416,7 @@ def rerank_retrieval_hits(
         Hits sorted by `rerank_score` with updated `rank` attributes.
     """
     reranked: list[NormalizedRetrievalHit] = [
-        cast(NormalizedRetrievalHit, dict(hit)) for hit in hits
+        cast("NormalizedRetrievalHit", dict(hit)) for hit in hits
     ]
     query_tokens = query_context_tokens(query_context)
 

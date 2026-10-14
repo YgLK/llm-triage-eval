@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
@@ -17,6 +16,9 @@ from support_graph.evaluation.policy import (
     compare_experiments,
     load_policy,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_load_policy_rejects_metric_without_tolerance(tmp_path: Path) -> None:

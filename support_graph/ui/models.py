@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 Decision = Literal["answer", "clarify", "abstain"]
 TargetMode = Literal["answer", "follow_up"]
 EvidenceVerdict = Literal["sufficient", "partial", "insufficient"]

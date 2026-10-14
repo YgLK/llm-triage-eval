@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from support_graph.retrieval.index import load_chunk_records
-from support_graph.types import ChunkRecord
+
+if TYPE_CHECKING:
+    from support_graph.types import ChunkRecord
 
 
 class EmbeddingsClient(Protocol):

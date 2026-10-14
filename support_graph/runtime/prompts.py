@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping
+from typing import TYPE_CHECKING
 
 from langchain_core.prompts import ChatPromptTemplate
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 V1_PROMPT_VERSION = "v1"
 V2_PROMPT_VERSION = "v2"

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jinja2 import Environment, FileSystemLoader
 
 from support_graph.cli.utils import metric_text, relative_path, shorten
-from support_graph.config.settings import Settings
+
+if TYPE_CHECKING:
+    from support_graph.config.settings import Settings
 
 
 def _format_next_steps_guidance(result: dict) -> list[str]:

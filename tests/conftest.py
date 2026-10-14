@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import pytest
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from support_graph.config.runtime import (
     ConfigValidationError,
@@ -14,7 +15,6 @@ from support_graph.config.runtime import (
 )
 from support_graph.providers import Provider
 from support_graph.types import Domain, parse_domain
-
 
 DEFAULT_POSTGRES_DSN = "postgresql://postgres:postgres@localhost:5432/support_graph"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"

@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 from support_graph.providers import Provider
 
-
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "check_openrouter.py"
 

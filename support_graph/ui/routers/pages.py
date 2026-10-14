@@ -16,7 +16,6 @@ from support_graph.ui.models import (
     TargetMode,
 )
 
-
 TARGET_MODE_OPTIONS: tuple[TargetMode, ...] = ("answer", "follow_up")
 
 router = APIRouter()

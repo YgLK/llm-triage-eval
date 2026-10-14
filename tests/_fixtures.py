@@ -7,23 +7,24 @@ satisfy production TypedDict contracts without resorting to ``cast`` or
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from support_graph.types import (
-    AnswerType,
-    Citation,
-    ChunkRecord,
-    DialogueTurn,
-    Document,
-    DocumentSpan,
-    Example,
-    NormalizedRetrievalHit,
-    QueryContext,
-    QueryContextTurn,
-    Reference,
-    TargetMode,
-    TurnRole,
-)
+if TYPE_CHECKING:
+    from support_graph.types import (
+        AnswerType,
+        ChunkRecord,
+        Citation,
+        DialogueTurn,
+        Document,
+        DocumentSpan,
+        Example,
+        NormalizedRetrievalHit,
+        QueryContext,
+        QueryContextTurn,
+        Reference,
+        TargetMode,
+        TurnRole,
+    )
 
 
 def _span(

@@ -14,8 +14,37 @@ select = [
     "TC",
     "UP",
 ]
+ignore = [
+    # Formatter owns line length.
+    "E501",
+    # `Any` is deliberate at provider/vectorstore boundaries.
+    "ANN401",
+]
 
 preview = true
 
 [lint.mccabe]
 max-complexity = 15
+
+[lint.per-file-ignores]
+# Test doubles mimic async APIs; fixtures/metric assertions stay terse.
+"tests/**" = ["ANN", "RUF029", "RUF069"]
+# Starlette exception handlers are async by contract.
+"support_graph/ui/app.py" = ["RUF029"]
+
+[lint.flake8-bugbear]
+# FastAPI dependency-injection defaults are evaluated once at registration.
+extend-immutable-calls = ["fastapi.Depends"]
+
+[lint.flake8-type-checking]
+# Pydantic resolves field annotations at class creation.
+runtime-evaluated-base-classes = [
+    "pydantic.BaseModel",
+    "support_graph.config.settings._FrozenModel",
+    "support_graph.ui.models.StrictModel",
+]
+# FastAPI resolves route handler annotations at route registration.
+runtime-evaluated-decorators = [
+    "fastapi.APIRouter.get",
+    "fastapi.FastAPI.get",
+]

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from support_graph.cli import handlers as cli
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_run_cli_reports_missing_config_and_next_step(

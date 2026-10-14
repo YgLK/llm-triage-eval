@@ -1,10 +1,11 @@
 """Script to run LLM-as-a-judge on an existing eval run."""
 
+import argparse
 import asyncio
 import json
-import argparse
 from dataclasses import replace
 from pathlib import Path
+
 from support_graph.config.settings import Settings
 from support_graph.evaluation.judge import RAGJudge
 from support_graph.logging_utils import get_logger
@@ -12,7 +13,7 @@ from support_graph.logging_utils import get_logger
 logger = get_logger(__name__)
 
 
-async def main():
+async def main() -> None:
     parser = argparse.ArgumentParser(
         description="Run LLM-as-a-judge on a run's predictions."
     )
@@ -45,7 +46,7 @@ async def main():
     print(f"--- Judging run: {run_path.name} ---")
     print(f"Using judge model: {config.chat_model} ({config.chat_provider_type})")
 
-    with open(predictions_path, "r") as f:
+    with open(predictions_path) as f:
         lines = f.readlines()
 
     if args.limit:

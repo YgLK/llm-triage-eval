@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
-from langchain_community.retrievers import BM25Retriever
 from pydantic import BaseModel, Field
 
-from support_graph.config.runtime import RuntimeConfig
-from support_graph.runtime.observability import Observability
-from support_graph.runtime.prompts import PromptSet
+if TYPE_CHECKING:
+    from pathlib import Path
 
+    from langchain_community.retrievers import BM25Retriever
+
+    from support_graph.config.runtime import RuntimeConfig
+    from support_graph.runtime.observability import Observability
+    from support_graph.runtime.prompts import PromptSet
 
 Decision = Literal["answer", "clarify", "abstain"]
 Intent = Literal["chitchat", "document_query"]
@@ -221,7 +223,7 @@ def fallback_metadata(payload: dict[str, Any]) -> FallbackTrace | None:
         return None
     if not isinstance(raw, dict):
         raise TypeError("Fallback metadata must be a dict.")
-    return cast(FallbackTrace, dict(raw))
+    return cast("FallbackTrace", dict(raw))
 
 
 def strip_internal_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -230,27 +232,27 @@ def strip_internal_fields(payload: dict[str, Any]) -> dict[str, Any]:
 
 __all__ = [
     "Decision",
-    "Intent",
     "ErrorEvent",
     "EvidenceGradeModel",
     "EvidenceGradedEvent",
     "EvidenceVerdict",
+    "FallbackConfidence",
     "FallbackEvent",
     "FallbackResponseModel",
     "FallbackTrace",
     "GraphEventSink",
+    "GraphState",
     "GraphStreamEvent",
     "GraphStreamEventKind",
+    "Intent",
     "QueryReadyEvent",
     "QueryRefinedEvent",
     "ResponseCompletedEvent",
+    "ResponseConfidence",
     "ResponseDeltaEvent",
+    "ResponseModel",
     "ResponseStartedEvent",
     "RetrievalCompleteEvent",
-    "GraphState",
-    "FallbackConfidence",
-    "ResponseConfidence",
-    "ResponseModel",
     "RouteModel",
     "Runtime",
     "RuntimeResources",

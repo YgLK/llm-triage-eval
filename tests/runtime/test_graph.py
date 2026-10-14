@@ -3,11 +3,14 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from support_graph.runtime import graph
 from support_graph.runtime import nodes as runtime_nodes
-from support_graph.runtime.schemas import GraphStreamEvent
 from support_graph.runtime.traces import load_trace_events
+
+if TYPE_CHECKING:
+    from support_graph.runtime.schemas import GraphStreamEvent
 
 
 def test_run_graph_emits_ranked_and_expanded_chunk_lists(

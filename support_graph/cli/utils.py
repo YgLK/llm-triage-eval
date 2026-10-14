@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
-from collections.abc import Awaitable
-from pathlib import Path
-from typing import Any, TypeVar, overload
+from typing import TYPE_CHECKING, Any, TypeVar, overload
 
 from support_graph.artifacts import EVAL_RUN_REQUIRED_FILES
-from support_graph.config.settings import Settings
 from support_graph.types import DatasetSplit, Domain, EvalSubset
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from pathlib import Path
+
+    from support_graph.config.settings import Settings
 
 DOMAIN_CHOICES = [domain.value for domain in Domain]
 SPLIT_CHOICES = [split.value for split in DatasetSplit]
@@ -24,7 +27,7 @@ def print_lines(lines: list[str]) -> None:
 
 
 def format_duration(seconds: float) -> str:
-    total_seconds = int(round(seconds))
+    total_seconds = round(seconds)
     minutes, remaining_seconds = divmod(total_seconds, 60)
     hours, remaining_minutes = divmod(minutes, 60)
     if hours:
