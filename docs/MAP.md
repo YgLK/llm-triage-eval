@@ -17,6 +17,11 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
 | UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
+| Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
+
+To inspect the flow artifacts on disk, run
+`uv run pytest tests/evaluation/test_flow.py --basetemp=outputs/tmp-flow` and open
+the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces/).
 
 ## CLI commands
 
