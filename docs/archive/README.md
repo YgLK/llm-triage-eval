@@ -4,17 +4,27 @@ This directory holds older planning, spec, and research notes that are still use
 
 Archived files:
 
+- `ARTIFACT_LAYOUT.md`
 - `DESIGN.md`
+- `EVAL_PROGRESS.md`
 - `EXPERIMENTS.md`
+- `LEGACY_AGENT_RULES.md`
 - `PRD.md`
+- `README_CLI.md`
+- `README_CONFIG.md`
+- `README_DATA.md`
+- `README_EVALUATION.md`
+- `README_RETRIEVAL.md`
+- `README_RUNTIME.md`
+- `README_UI.md`
 - `RESOURCES.md`
 - `TECH_SPEC.md`
 - `UI_PLAN.md`
 
-Active root-level docs that should stay easy to find:
+Active docs that should stay easy to find:
 
 - `README.md`
-- `KNOWLEDGE_VAULT.md`
-- `ARTIFACT_LAYOUT.md`
-- `TODO.md`
-- `EVAL_PROGRESS.md`
+- `docs/KNOWLEDGE_VAULT.md`
+- `docs/CLI_HANDLERS.md`
+- `docs/MAP.md`
+- `ROADMAP.md`
