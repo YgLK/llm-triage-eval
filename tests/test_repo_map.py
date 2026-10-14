@@ -29,6 +29,8 @@ def _backticked_tokens(text: str) -> list[str]:
 
 
 def _looks_like_repo_path(token: str) -> bool:
+    if token.startswith("-"):
+        return False
     return "/" in token or token.endswith((".py", ".md", ".toml"))
 
 
