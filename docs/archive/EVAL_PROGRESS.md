@@ -51,7 +51,7 @@ The evaluation harness in `support_graph/evaluation/evaluate.py` tracks three pr
 - **MRR@5:** Rewards the system for placing the correct document at the top of the results.
 
 ### 2. Generation (ROUGE-L, F1, BLEU)
-- **ROUGE-L & Token F1:** Measure sequence and bag-of-words overlap. 
+- **ROUGE-L & Token F1:** Measure sequence and bag-of-words overlap.
 - **Exact Match (EM):** Strict string comparison. Rarely hit in conversational tasks but useful for short factual lookups.
 - **SacreBLEU:** Standardized n-gram precision for translation-like quality.
 
