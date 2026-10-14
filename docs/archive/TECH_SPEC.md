@@ -2,8 +2,8 @@
 
 ## Project
 
-**Name:** SupportGraph  
-**Dataset:** MultiDoc2Dial  
+**Name:** SupportGraph
+**Dataset:** MultiDoc2Dial
 **Goal:** Build a conversation-aware, multi-document support assistant with grounded retrieval and reproducible evaluation
 
 ## 1. Scope of This Document

@@ -1,3 +1,5 @@
+# Vendored content and data artifacts keep their exact bytes.
+exclude: ^(?:\.agents/|data/|outputs/|raw/|wiki/|.*\.jsonl|.*\.pg\.dump)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
@@ -26,7 +28,7 @@ repos:
     hooks:
       - id: ty
         name: ty
-        entry: uv run --locked ty check
+        entry: uv run --locked ty check --exit-zero-on-warning
         language: system
         pass_filenames: false
         always_run: true

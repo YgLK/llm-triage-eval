@@ -2,7 +2,7 @@
 
 ## Project
 
-**Name:** SupportGraph  
+**Name:** SupportGraph
 **Tagline:** Multi-document support assistant using LangChain, LangGraph, and grounded evaluation
 
 ## 1. Overview

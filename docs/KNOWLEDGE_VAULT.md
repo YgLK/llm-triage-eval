@@ -35,7 +35,7 @@ To move from a "prototype" to "production-grade" grounding, move from v1 (Zero-s
 
 ## 4. Graph & Node Optimizations
 *   **Intent Routing:** Add a "Router" node at the start. If the user says "Hello" or "Thanks," skip the expensive Vector Search and Grading steps. This saves ~40% latency on non-factual turns.
-*   **Hybrid Search (BM25 + Vector):** Pure vector search often fails on technical acronyms (e.g., "MV-78B"). Use an `EnsembleRetriever` to combine BM25 (Keyword) and Vector (Semantic) search. 
+*   **Hybrid Search (BM25 + Vector):** Pure vector search often fails on technical acronyms (e.g., "MV-78B"). Use an `EnsembleRetriever` to combine BM25 (Keyword) and Vector (Semantic) search.
     - **Recommended Weights:** 0.4 BM25 / 0.6 Vector.
 *   **Neighbor Expansion:** When a chunk is retrieved, also pull the chunks immediately before and after it (by `section_id`). This provides the LLM with the "surrounding narrative" of the manual, which often contains crucial "if/then" conditions.
 *   **Context Density:** Order chunks by relevance, but ensure that the "Anchor" (the chunk that actually matched the search) is clearly labeled so the LLM knows where to look first.
