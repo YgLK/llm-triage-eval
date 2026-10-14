@@ -141,7 +141,7 @@ def _metric_policy(key: str, raw: object) -> MetricPolicy:
 
     return MetricPolicy(
         key=key,
-        direction=cast("Literal['higher', 'lower']", direction),
+        direction=direction,
         required=_boolean(raw.get("required", False), f"metric {key} required"),
         max_absolute_regression=absolute,
         max_relative_regression=relative,

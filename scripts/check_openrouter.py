@@ -46,7 +46,7 @@ class ProviderCheckConfig:
 def _extract_text(response: Any) -> str:
     content = getattr(response, "content", response)
     if isinstance(content, str):
-        return content.strip()
+        return str(content).strip()
     if isinstance(content, list):
         parts: list[str] = []
         for item in content:

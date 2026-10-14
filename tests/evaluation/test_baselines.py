@@ -192,7 +192,7 @@ class FakeGateway:
         experiments: tuple[ExperimentSnapshot, ...],
         traces: tuple[dict[str, Any], ...] = (),
     ) -> None:
-        self.experiments = experiments
+        self.experiments: tuple[ExperimentSnapshot, ...] = experiments
         self.traces = traces
         self.update_calls = 0
         self.read_calls = 0

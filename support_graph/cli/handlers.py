@@ -1299,4 +1299,4 @@ def main(argv: list[str] | None = None) -> int:
     )
     if log_path is not None:
         logger.info("Writing command logs to %s", log_path)
-    return args.func(args)
+    return int(args.func(args))
