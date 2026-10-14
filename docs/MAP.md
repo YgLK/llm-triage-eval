@@ -1,0 +1,74 @@
+# Repo Map
+
+Where to change what, and how to verify it. `tests/test_repo_map.py` enforces
+that the paths, CLI command names, and event kinds listed here stay accurate.
+
+## Where to change what
+
+| Task | Code | Representative test | Verify command |
+| --- | --- | --- | --- |
+| CLI command | `support_graph/cli/parser.py` + `support_graph/cli/handlers.py` | `tests/app/test_cli_doctor.py` | `uv run pytest tests/app -q` |
+| Corpus fetch & data prep | `support_graph/data/kubernetes.py` + `support_graph/data/chunks.py` | `tests/data/test_kubernetes.py` | `uv run pytest tests/data -q` |
+| Indexing & retrieval | `support_graph/retrieval/index.py` + `support_graph/retrieval/retrieve.py` | `tests/retrieval/test_retrieve.py` | `uv run pytest tests/retrieval -q` |
+| Graph nodes & stream events | `support_graph/runtime/graph.py` + `support_graph/runtime/nodes.py` + `support_graph/runtime/schemas.py` | `tests/runtime/test_graph.py` | `uv run pytest tests/runtime -q` |
+| Prompts | `support_graph/runtime/prompts.py` | `tests/runtime/test_prompts.py` | `uv run pytest tests/runtime/test_prompts.py -q` |
+| Providers & config | `support_graph/providers.py` + `support_graph/config/runtime.py` | `tests/config/test_runtime.py` | `uv run pytest tests/config -q` |
+| Evaluation metrics & runs | `support_graph/evaluation/evaluate.py` | `tests/evaluation/test_evaluate.py` | `uv run pytest tests/evaluation -q` |
+| Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
+| UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
+| Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
+
+## CLI commands
+
+Subcommands registered in `support_graph/cli/parser.py` (`build_parser`);
+handlers live in `support_graph/cli/handlers.py`.
+
+- `fetch-kubernetes-docs` -> `_fetch_kubernetes_docs`: snapshot Kubernetes docs into `raw/kubernetes/`
+- `build-chunks` -> `_build_chunks`: build section-aware chunks
+- `build-subsets` -> `_build_subsets`: build deterministic eval subsets
+- `benchmark-embeddings` -> `_benchmark_embeddings`: benchmark local embedding throughput
+- `index-docs` -> `_index_docs`: index chunks into pgvector
+- `run` -> `_run_example`: run the graph for one example
+- `eval` -> `_eval_split`: run the evaluation harness
+- `baseline-promote` -> `_baseline_promote`: promote a run to baseline
+- `baseline-export` -> `_baseline_export`: export a baseline snapshot
+- `experiment-smoke10` -> `_experiment_smoke10`: smoke experiment over 10 examples
+- `review-failures` -> `_review_failures`: inspect failures from a run
+- `trace-show` -> `_trace_show`: print a run trace
+- `ui` -> `_serve_ui`: serve the workbench UI
+- `validate-eval-examples` -> `_validate_eval_examples`: validate eval example files
+- `promote-eval-examples` -> `_promote_eval_examples`: promote eval examples
+- `eval-variance` -> `_eval_variance`: estimate eval metric variance
+- `model-ab-compatibility` -> `_model_ab_compatibility`: check model A/B compatibility
+- `doctor` -> `_doctor`: check local setup and services
+
+## Graph stream events
+
+`GraphStreamEventKind` values in `support_graph/runtime/schemas.py`.
+
+- `query_ready` -> `prepare_query_node` in `support_graph/runtime/graph.py`
+- `query_refined` -> `refine_query_node` in `support_graph/runtime/graph.py`
+- `retrieval_complete` -> `retrieve_docs_node` in `support_graph/runtime/graph.py`
+- `evidence_graded` -> `grade_evidence_node` in `support_graph/runtime/graph.py`
+- `response_started` -> `_response_started_event` in `support_graph/runtime/nodes.py`
+- `response_delta` -> `_emit_buffered_response_preview` / `_emit_streaming_answer_preview` in `support_graph/runtime/nodes.py`
+- `response_completed` -> `finalize_node` in `support_graph/runtime/graph.py`
+- `fallback` -> `_emit_fallback_event` in `support_graph/runtime/graph.py`
+- `error` -> `astream_graph_events` in `support_graph/runtime/graph.py`
+
+## Canonical examples
+
+- CLI command: `doctor` — `_register_doctor` in `support_graph/cli/parser.py`, `_doctor` in `support_graph/cli/handlers.py`, tested by `tests/app/test_cli_doctor.py`
+- Graph event: `retrieval_complete` — `RetrievalCompleteEvent` in `support_graph/runtime/schemas.py`, emitted by `retrieve_docs_node` in `support_graph/runtime/graph.py`, tested by `tests/runtime/test_graph.py`
+- Eval metric: `doc_recall_at_k` in `support_graph/evaluation/evaluate.py`, tested by `tests/evaluation/test_evaluate.py`
+
+## Verify
+
+```bash
+make check                           # prek: ruff, ruff format, ty, lockfile
+uv run pytest -m "not integration"   # offline suite
+uv run pytest --run-integration      # needs live Postgres and Ollama
+uv run ruff check
+uv run ruff format --check
+uv run ty check
+```

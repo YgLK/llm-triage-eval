@@ -111,6 +111,7 @@ uv run grounded-support-rag --config-file support_graph.kubernetes.toml trace-sh
 ```
 
 For command dispatch and handler responsibilities, see `docs/CLI_HANDLERS.md`.
+For where-to-change-what and an index of commands and stream events, see `docs/MAP.md`.
 
 ## Development checks
 
