@@ -93,7 +93,8 @@ class ValidationReport:
 
 
 def _normalize_tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    tokens: list[str] = re.findall(r"[a-z0-9]+", text.lower())
+    return tokens
 
 
 def build_chunk_index(chunk_records: Iterable[dict[str, Any]]) -> ChunkIndex:

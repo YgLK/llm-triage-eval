@@ -35,7 +35,7 @@ def load_trace_events(path: str | Path) -> list[dict[str, Any]]:
     return events
 
 
-def summarize_trace_events(  # noqa: C901 - branchy per-node summary aggregation
+def summarize_trace_events(  # ruff: ignore[complex-structure] branchy per-node summary aggregation
     events: Iterable[dict[str, Any]],
     *,
     trace_path: str | Path | None = None,

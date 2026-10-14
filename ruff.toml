@@ -6,8 +6,8 @@ select = [
     "E",
     "F",
     "I",
-    "PGH003",
-    "PGH004",
+    "blanket-type-ignore",
+    "blanket-noqa",
     "PYI",
     "RUF",
     "SIM",
@@ -16,9 +16,9 @@ select = [
 ]
 ignore = [
     # Formatter owns line length.
-    "E501",
+    "line-too-long",
     # `Any` is deliberate at provider/vectorstore boundaries.
-    "ANN401",
+    "any-type",
 ]
 
 preview = true
@@ -28,9 +28,9 @@ max-complexity = 15
 
 [lint.per-file-ignores]
 # Test doubles mimic async APIs; fixtures/metric assertions stay terse.
-"tests/**" = ["ANN", "RUF029", "RUF069"]
+"tests/**" = ["ANN", "unused-async", "float-equality-comparison"]
 # Starlette exception handlers are async by contract.
-"support_graph/ui/app.py" = ["RUF029"]
+"support_graph/ui/app.py" = ["unused-async"]
 
 [lint.flake8-bugbear]
 # FastAPI dependency-injection defaults are evaluated once at registration.

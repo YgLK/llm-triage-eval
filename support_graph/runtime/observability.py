@@ -10,10 +10,17 @@ from langsmith.run_helpers import tracing_context
 
 
 class ObservabilityConfigLike(Protocol):
-    langsmith_tracing_enabled: bool
-    langsmith_project: str | None
-    langsmith_api_key: str | None
-    langsmith_endpoint: str | None
+    @property
+    def langsmith_tracing_enabled(self) -> bool: ...
+
+    @property
+    def langsmith_project(self) -> str | None: ...
+
+    @property
+    def langsmith_api_key(self) -> str | None: ...
+
+    @property
+    def langsmith_endpoint(self) -> str | None: ...
 
 
 class Observability:

@@ -132,7 +132,7 @@ def _response_deltas(text: str) -> list[str]:
     stripped = str(text or "")
     if not stripped:
         return []
-    deltas = re.findall(r"\S+\s*", stripped)
+    deltas: list[str] = re.findall(r"\S+\s*", stripped)
     return deltas or [stripped]
 
 
@@ -499,7 +499,7 @@ def _numeric_section_id(section_id: Any) -> int | None:
     return None
 
 
-def expand_neighbor_sections(  # noqa: C901 - section-window walk is inherently branchy
+def expand_neighbor_sections(  # ruff: ignore[complex-structure] section-window walk is inherently branchy
     chunks: list[dict[str, Any]],
     chunk_records_by_doc: dict[str, list[dict[str, Any]]],
     *,

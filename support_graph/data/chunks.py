@@ -38,18 +38,16 @@ def _normalize_parent_titles(parent_titles: Iterable[str]) -> list[str]:
 
 
 def _join_span_text(spans: list[dict[str, Any]]) -> str:
-    return "".join(span.get("text_sp", "") for span in spans).strip()
+    return "".join(str(span.get("text_sp") or "") for span in spans).strip()
 
 
-def _section_sort_key(section: dict[str, Any]) -> tuple[int | None, int | None, str]:
+def _section_sort_key(section: dict[str, Any]) -> tuple[int, int, str]:
+    start_sec = section.get("start_sec")
+    start_sp = section.get("start_sp")
     return (
-        section.get("start_sec")
-        if section.get("start_sec") is not None
-        else _MISSING_POSITION,
-        section.get("start_sp")
-        if section.get("start_sp") is not None
-        else _MISSING_POSITION,
-        section.get("section_id", ""),
+        int(start_sec) if start_sec is not None else _MISSING_POSITION,
+        int(start_sp) if start_sp is not None else _MISSING_POSITION,
+        str(section.get("section_id", "")),
     )
 
 

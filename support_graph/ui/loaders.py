@@ -585,7 +585,7 @@ class WorkbenchArtifactLoader:
                 f"Artifact file not found: {self._relative_path(path)}."
             )
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload: dict[str, object] = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise InvalidArtifactError(
                 f"Artifact file is malformed: {self._relative_path(path)}."
