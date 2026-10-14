@@ -37,11 +37,11 @@ def _normalize_parent_titles(parent_titles: Iterable[str]) -> list[str]:
     return [title for title in parent_titles if title]
 
 
-def _join_span_text(spans: list[dict]) -> str:
+def _join_span_text(spans: list[dict[str, Any]]) -> str:
     return "".join(span.get("text_sp", "") for span in spans).strip()
 
 
-def _section_sort_key(section: dict) -> tuple:
+def _section_sort_key(section: dict[str, Any]) -> tuple[int | None, int | None, str]:
     return (
         section.get("start_sec")
         if section.get("start_sec") is not None
@@ -80,7 +80,7 @@ def _chunk_record(
 
 
 def _group_sections(document: Mapping[str, Any]) -> list[dict[str, Any]]:
-    section_map: dict[str, list[dict]] = defaultdict(list)
+    section_map: dict[str, list[dict[str, Any]]] = defaultdict(list)
     heading_context_by_title: dict[str, list[str]] = {}
     for span in document["spans"]:
         section_id = str(span["id_sec"] or "doc")
@@ -92,7 +92,7 @@ def _group_sections(document: Mapping[str, Any]) -> list[dict[str, Any]]:
                 span["parent_titles"]
             )
 
-    sections: list[dict] = []
+    sections: list[dict[str, Any]] = []
     for section_id, spans in section_map.items():
         ordered_spans = sorted(
             spans,
@@ -147,7 +147,7 @@ def _emit_section_chunks(
         ]
 
     chunks: list[ChunkRecord] = []
-    current_spans: list[dict] = []
+    current_spans: list[dict[str, Any]] = []
     current_token_count = 0
     subchunk_index = 0
 

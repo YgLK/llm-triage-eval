@@ -473,7 +473,7 @@ class RAGTriadJudge:
         context: str,
         required_points: list[RequiredPoint],
         forbidden_claims: list[str],
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         if not self.enabled:
             return None
         inner = self._inner
@@ -562,7 +562,7 @@ def _retrieval_metric_available(retrieval_top_k: int | None, *, k: int) -> bool:
 
 
 def failure_label(
-    example: Mapping[str, Any], prediction: dict, metrics: dict
+    example: Mapping[str, Any], prediction: dict[str, Any], metrics: dict[str, Any]
 ) -> str | None:
     target_mode = example.get("target_mode")
     decision = prediction.get("decision")
@@ -602,7 +602,7 @@ def failure_label(
 
 
 def _rag_failure_label(
-    example: Mapping[str, Any], prediction: dict, metrics: dict
+    example: Mapping[str, Any], prediction: dict[str, Any], metrics: dict[str, Any]
 ) -> str | None:
     """Failure labels for RAG-triad examples.
 
@@ -731,14 +731,16 @@ def build_run_id(
 
 
 def _prediction_retrieval_ranked_chunks(
-    prediction: dict,
+    prediction: dict[str, Any],
 ) -> list[NormalizedRetrievalHit]:
     if "retrieval_ranked_chunks" in prediction:
         return prediction["retrieval_ranked_chunks"]
     return prediction.get("retrieved_chunks", [])
 
 
-def _prediction_retrieved_chunks(prediction: dict) -> list[NormalizedRetrievalHit]:
+def _prediction_retrieved_chunks(
+    prediction: dict[str, Any],
+) -> list[NormalizedRetrievalHit]:
     return prediction.get(
         "retrieved_chunks", _prediction_retrieval_ranked_chunks(prediction)
     )
@@ -746,12 +748,12 @@ def _prediction_retrieved_chunks(prediction: dict) -> list[NormalizedRetrievalHi
 
 def prediction_record(
     example: Mapping[str, Any],
-    prediction: dict,
-    metrics: dict,
+    prediction: dict[str, Any],
+    metrics: dict[str, Any],
     *,
     failure_label: str | None = None,
-    runtime_error: dict | None = None,
-) -> dict:
+    runtime_error: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     record = {
         "example_id": example.get("example_id"),
         "target_mode": example.get("target_mode"),
@@ -787,11 +789,11 @@ def prediction_record(
 
 def prediction_metrics(
     example: Mapping[str, Any],
-    prediction: dict,
+    prediction: dict[str, Any],
     *,
     retrieval_top_k: int | None = None,
-    judge_verdict: dict | None = None,
-) -> dict:
+    judge_verdict: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     target_text = str(example.get("target_turn", {}).get("utterance", ""))
     retrieval_ranked_chunks = _prediction_retrieval_ranked_chunks(prediction)
     retrieved_chunks = _prediction_retrieved_chunks(prediction)
@@ -850,7 +852,7 @@ def prediction_metrics(
         and citations_valid
         and text_success
     )
-    metrics: dict = {
+    metrics: dict[str, Any] = {
         "doc_recall_at_1": doc_recalls[1],
         "doc_recall_at_3": doc_recalls[3],
         "doc_recall_at_5": doc_recalls[5],
@@ -973,7 +975,7 @@ def _metric_display(
     return "n/a"
 
 
-def _rate_map(records: list[dict], key: str) -> dict[str, float]:
+def _rate_map(records: list[dict[str, Any]], key: str) -> dict[str, float]:
     counts = Counter(record.get(key, "unknown") for record in records)
     total = sum(counts.values())
     if total == 0:
@@ -981,15 +983,15 @@ def _rate_map(records: list[dict], key: str) -> dict[str, float]:
     return {name: count / total for name, count in sorted(counts.items())}
 
 
-def _metric_mean(records: list[dict], metric: str) -> float | None:
+def _metric_mean(records: list[dict[str, Any]], metric: str) -> float | None:
     return _safe_mean([record["metrics"].get(metric) for record in records])
 
 
-def _rag_records(records: list[dict]) -> list[dict]:
+def _rag_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [record for record in records if has_rag_eval_fields(record)]
 
 
-def _rag_triad_metrics(records: list[dict]) -> dict:
+def _rag_triad_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
     rag = _rag_records(records)
     if not rag:
         return {}
@@ -1007,7 +1009,7 @@ def _rag_triad_metrics(records: list[dict]) -> dict:
     }
 
 
-def aggregate_metrics(predictions: list[dict]) -> dict:
+def aggregate_metrics(predictions: list[dict[str, Any]]) -> dict[str, Any]:
     answer_predictions = [
         record for record in predictions if record.get("target_mode") == "answer"
     ]
@@ -1015,7 +1017,7 @@ def aggregate_metrics(predictions: list[dict]) -> dict:
         record for record in predictions if record.get("target_mode") == "follow_up"
     ]
 
-    def retrieval_metrics(records: list[dict]) -> dict:
+    def retrieval_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
         return {
             "doc_recall_at_1": _metric_mean(records, "doc_recall_at_1"),
             "doc_recall_at_3": _metric_mean(records, "doc_recall_at_3"),
@@ -1088,14 +1090,14 @@ def aggregate_metrics(predictions: list[dict]) -> dict:
     }
 
 
-def _write_json(path: Path, payload: dict) -> None:
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, ensure_ascii=True, indent=2) + "\n", encoding="utf-8"
     )
 
 
-def _write_jsonl(path: Path, records: list[dict]) -> None:
+def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
         for record in records:
@@ -1103,7 +1105,7 @@ def _write_jsonl(path: Path, records: list[dict]) -> None:
             handle.write("\n")
 
 
-def _write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
+def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -1116,7 +1118,7 @@ def _compact_join(values: list[str]) -> str:
     return " | ".join(str(value) for value in values if str(value).strip())
 
 
-def _chunk_ids(chunks: list[dict]) -> list[str]:
+def _chunk_ids(chunks: list[dict[str, Any]]) -> list[str]:
     return [
         str(chunk.get("chunk_id"))
         for chunk in chunks
@@ -1124,7 +1126,7 @@ def _chunk_ids(chunks: list[dict]) -> list[str]:
     ]
 
 
-def _citation_chunk_ids(citations: list[dict]) -> list[str]:
+def _citation_chunk_ids(citations: list[dict[str, Any]]) -> list[str]:
     return [
         str(citation.get("chunk_id"))
         for citation in citations
@@ -1133,8 +1135,10 @@ def _citation_chunk_ids(citations: list[dict]) -> list[str]:
     ]
 
 
-def _manual_review_rows(run_id: str, predictions: list[dict]) -> list[dict]:
-    rows: list[dict] = []
+def _manual_review_rows(
+    run_id: str, predictions: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
     for record in predictions:
         is_follow_up = record.get("target_mode") == "follow_up"
         is_answer_failure = record.get("target_mode") == "answer" and bool(
@@ -1198,8 +1202,10 @@ def _manual_review_rows(run_id: str, predictions: list[dict]) -> list[dict]:
     return rows
 
 
-def _retrieval_example_records(predictions: list[dict]) -> list[dict]:
-    records: list[dict] = []
+def _retrieval_example_records(
+    predictions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     for record in predictions:
         trace_summary = record.get("trace_summary", {})
         metrics = record.get("metrics", {})
@@ -1225,8 +1231,10 @@ def _retrieval_example_records(predictions: list[dict]) -> list[dict]:
     return records
 
 
-def _trace_index_records(predictions: list[dict], *, project_root: Path) -> list[dict]:
-    records: list[dict] = []
+def _trace_index_records(
+    predictions: list[dict[str, Any]], *, project_root: Path
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     for record in predictions:
         trace_summary = record["trace_summary"]
         trace_path = resolve_project_path(project_root, trace_summary["trace_path"])
@@ -1257,7 +1265,7 @@ def _trace_index_records(predictions: list[dict], *, project_root: Path) -> list
 def _summary_lines(
     run_id: str,
     subset_label: str,
-    metrics: dict,
+    metrics: dict[str, Any],
     failure_counts: dict[str, int],
     notes: str | None,
     output_dir: Path,
@@ -1313,7 +1321,7 @@ def _runtime_error_record(
     *,
     trace_path: str,
     retrieval_top_k: int | None = None,
-) -> dict:
+) -> dict[str, Any]:
     prediction = {
         "decision": "abstain",
         "response_text": "",
@@ -1366,7 +1374,7 @@ async def evaluate_examples_async(
     manifest_overrides: dict[str, Any] | None = None,
     max_concurrency: int = 1,
     judge: RAGTriadJudge | None = None,
-) -> dict:
+) -> dict[str, Any]:
     resolved_domain = parse_domain(domain)
     resolved_split = parse_dataset_split(split)
     selected_examples = examples[:limit] if limit is not None else examples
@@ -1402,7 +1410,7 @@ async def evaluate_examples_async(
     completed_count = 0
 
     async def _log_prediction_progress(
-        example: Mapping[str, Any], record: dict
+        example: Mapping[str, Any], record: dict[str, Any]
     ) -> None:
         nonlocal completed_count
         async with progress_lock:
@@ -1423,7 +1431,9 @@ async def evaluate_examples_async(
         example_id = str(example["example_id"])
         return artifacts.trace_path(build_trace_file(example_id))
 
-    async def run_prediction(example: Mapping[str, Any], *, trace_path: Path) -> dict:
+    async def run_prediction(
+        example: Mapping[str, Any], *, trace_path: Path
+    ) -> dict[str, Any]:
         call_kwargs = {
             "example": example,
             "config": resolved_config,
@@ -1442,7 +1452,7 @@ async def evaluate_examples_async(
         )
         return {**prediction, "trace_summary": trace_summary}
 
-    async def evaluate_one(index: int, example: Example) -> tuple[int, dict]:
+    async def evaluate_one(index: int, example: Example) -> tuple[int, dict[str, Any]]:
         trace_path = trace_path_for_example(example)
         relative_trace_path = project_relative_path(
             trace_path, settings.paths.project_root
@@ -1683,7 +1693,7 @@ async def evaluate_split_async(
     run_graph_func: Any = run_graph_async,
     now: datetime | None = None,
     max_concurrency: int = 1,
-) -> dict:
+) -> dict[str, Any]:
     resolved_domain = parse_domain(domain)
     resolved_split = parse_dataset_split(split)
     resolved_subset = parse_eval_subset(subset)

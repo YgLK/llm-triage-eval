@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _chunk_records() -> list[dict]:
+def _chunk_records() -> list[dict[str, Any]]:
     return [
         {
             "doc_id": "concepts/configmap",
@@ -45,7 +45,7 @@ def _chunk_records() -> list[dict]:
     ]
 
 
-def _valid_example() -> dict:
+def _valid_example() -> dict[str, Any]:
     return {
         "example_id": "kubernetes::configmap::turn_2",
         "domain": "kubernetes",

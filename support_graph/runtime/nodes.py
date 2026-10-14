@@ -101,7 +101,7 @@ async def _emit_graph_event(runtime: Runtime, event: GraphStreamEvent) -> None:
         await result
 
 
-async def _trace(runtime: Runtime, node: str, event: dict) -> None:
+async def _trace(runtime: Runtime, node: str, event: dict[str, Any]) -> None:
     await asyncio.to_thread(
         write_trace_event,
         runtime.trace_path,
@@ -257,7 +257,7 @@ async def _emit_streaming_answer_preview(
     return streamed_text or None
 
 
-def _render_conversation(conversation: list[dict], max_turns: int = 8) -> str:
+def _render_conversation(conversation: list[dict[str, Any]], max_turns: int = 8) -> str:
     lines = []
     for turn in conversation[-max_turns:]:
         role = str(turn.get("role", "")).title()
@@ -267,7 +267,7 @@ def _render_conversation(conversation: list[dict], max_turns: int = 8) -> str:
     return "\n".join(lines)
 
 
-def _render_chunks(chunks: list[dict], limit: int = 8) -> str:
+def _render_chunks(chunks: list[dict[str, Any]], limit: int = 8) -> str:
     parts = []
     for chunk in chunks[:limit]:
         title = str(chunk.get("section_title") or "").strip()
@@ -332,7 +332,7 @@ def _log_llm_fallback(node_name: str, exc: Exception) -> None:
     )
 
 
-def _heuristic_evidence_grade(retrieved_chunks: list[dict]) -> dict:
+def _heuristic_evidence_grade(retrieved_chunks: list[dict[str, Any]]) -> dict[str, Any]:
     if not retrieved_chunks:
         return {
             "verdict": "insufficient",
@@ -353,7 +353,7 @@ def _heuristic_evidence_grade(retrieved_chunks: list[dict]) -> dict:
     }
 
 
-def _answer_payload(chunk: dict) -> dict:
+def _answer_payload(chunk: dict[str, Any]) -> dict[str, Any]:
     chunk_id = chunk.get("chunk_id")
     return {
         "decision": "answer",
@@ -364,7 +364,7 @@ def _answer_payload(chunk: dict) -> dict:
     }
 
 
-def _clarify_payload(chunks: list[dict], missing: str) -> dict:
+def _clarify_payload(chunks: list[dict[str, Any]], missing: str) -> dict[str, Any]:
     return {
         "decision": "clarify",
         "response_text": f"Need one detail before answering: {missing}.",
@@ -373,7 +373,7 @@ def _clarify_payload(chunks: list[dict], missing: str) -> dict:
     }
 
 
-def _abstain_payload() -> dict:
+def _abstain_payload() -> dict[str, Any]:
     return {
         "decision": "abstain",
         "response_text": "No sufficient support was found in the indexed documentation.",
@@ -382,7 +382,7 @@ def _abstain_payload() -> dict:
     }
 
 
-def _heuristic_response(state: GraphState) -> dict:
+def _heuristic_response(state: GraphState) -> dict[str, Any]:
     grade = state.get("evidence_grade", {})
     chunks = _reasoning_chunks(state)
     match grade.get("verdict"):
@@ -403,7 +403,7 @@ def _heuristic_response(state: GraphState) -> dict:
     raise ValueError(f"Unknown evidence verdict: {grade.get('verdict')}")
 
 
-def _heuristic_non_answer_response(state: GraphState) -> dict:
+def _heuristic_non_answer_response(state: GraphState) -> dict[str, Any]:
     grade = state.get("evidence_grade", {})
     chunks = _reasoning_chunks(state)
     match grade.get("verdict"):
@@ -449,7 +449,7 @@ def _query_mode(state: GraphState) -> QueryMode:
     raise ValueError(f"Unknown query_mode: {mode}")
 
 
-def _is_title_chunk(chunk: dict) -> bool:
+def _is_title_chunk(chunk: dict[str, Any]) -> bool:
     return str(chunk.get("section_id", "")).startswith("t_")
 
 
@@ -469,7 +469,7 @@ def _neighbor_expansion_enabled(*, state: GraphState, runtime: Runtime) -> bool:
     )
 
 
-def _content_only_chunks(chunks: list[dict]) -> list[dict]:
+def _content_only_chunks(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     filtered = [chunk for chunk in chunks if not _is_title_chunk(chunk)]
     return filtered or list(chunks)
 
@@ -500,11 +500,11 @@ def _numeric_section_id(section_id: Any) -> int | None:
 
 
 def expand_neighbor_sections(  # noqa: C901 - section-window walk is inherently branchy
-    chunks: list[dict],
-    chunk_records_by_doc: dict[str, list[dict]],
+    chunks: list[dict[str, Any]],
+    chunk_records_by_doc: dict[str, list[dict[str, Any]]],
     *,
     limit: int = 8,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Expand direct hits with adjacent numeric sections from the same document."""
     if not chunks:
         return []
@@ -546,7 +546,7 @@ def expand_neighbor_sections(  # noqa: C901 - section-window walk is inherently 
                     str(candidate_chunk_id)
                 )
 
-    expanded: list[dict] = []
+    expanded: list[dict[str, Any]] = []
     seen: set[str] = set()
     for doc_id in doc_order:
         doc_chunks = chunk_records_by_doc.get(doc_id, [])
@@ -586,7 +586,7 @@ def expand_neighbor_sections(  # noqa: C901 - section-window walk is inherently 
     return expanded[:limit]
 
 
-def _normalize_citation_from_chunk(chunk: dict) -> dict:
+def _normalize_citation_from_chunk(chunk: dict[str, Any]) -> dict[str, Any]:
     return {
         "doc_id": chunk.get("doc_id"),
         "chunk_id": chunk.get("chunk_id"),
@@ -594,7 +594,7 @@ def _normalize_citation_from_chunk(chunk: dict) -> dict:
     }
 
 
-def _best_retrieved_chunk(chunks: list[dict]) -> dict | None:
+def _best_retrieved_chunk(chunks: list[dict[str, Any]]) -> dict[str, Any] | None:
     if not chunks:
         return None
     return next(
@@ -611,7 +611,7 @@ def _best_retrieved_chunk(chunks: list[dict]) -> dict | None:
     )
 
 
-def _is_substantive_chunk(chunk: dict) -> bool:
+def _is_substantive_chunk(chunk: dict[str, Any]) -> bool:
     if _is_title_chunk(chunk):
         return False
     text = str(chunk.get("text", "")).strip()
@@ -619,11 +619,11 @@ def _is_substantive_chunk(chunk: dict) -> bool:
     return len(text.split()) > 12 or span_count > 1
 
 
-def _best_chunk_for_answer(state: GraphState) -> dict | None:
+def _best_chunk_for_answer(state: GraphState) -> dict[str, Any] | None:
     return _best_retrieved_chunk(_reasoning_chunks(state))
 
 
-def _grounded_answer_from_chunk(chunk: dict) -> str:
+def _grounded_answer_from_chunk(chunk: dict[str, Any]) -> str:
     text = " ".join(str(chunk.get("text", "")).split()).strip()
     if not text:
         return "Relevant documentation was retrieved."
@@ -635,7 +635,7 @@ def _grounded_answer_from_chunk(chunk: dict) -> str:
 def _normalize_citations(
     payload: dict[str, Any], chunk_map: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    citations: list[dict] = []
+    citations: list[dict[str, Any]] = []
     seen: set[str] = set()
 
     for raw_citation in payload.get("citations", []):
@@ -681,7 +681,7 @@ def _build_evidence_chunks(
     return evidence_chunks[:8]
 
 
-async def route_query(*, state: GraphState, runtime: Runtime) -> dict:
+async def route_query(*, state: GraphState, runtime: Runtime) -> dict[str, Any]:
     """Classify the user intent into chitchat or document_query.
 
     - Fast path that filters out conversational noise before expensive retrieval
@@ -772,7 +772,7 @@ async def retrieve_docs(*, state: GraphState, runtime: Runtime) -> list[dict[str
     return cast("list[dict[str, Any]]", hits)
 
 
-async def grade_evidence(*, state: GraphState, runtime: Runtime) -> dict:
+async def grade_evidence(*, state: GraphState, runtime: Runtime) -> dict[str, Any]:
     """Evaluate whether retrieved chunks sufficiently answer the user's need.
 
     - Calls an LLM to grade evidence as 'sufficient', 'partial', or 'insufficient'
@@ -841,7 +841,7 @@ def refine_query(*, state: GraphState, runtime: Runtime) -> str:
     return current_query.strip()
 
 
-async def generate_response(*, state: GraphState, runtime: Runtime) -> dict:
+async def generate_response(*, state: GraphState, runtime: Runtime) -> dict[str, Any]:
     """Generate the final grounded answer using retrieved evidence.
 
     - Only called when evidence is graded 'sufficient'
@@ -905,7 +905,9 @@ async def generate_response(*, state: GraphState, runtime: Runtime) -> dict:
         return payload
 
 
-async def resolve_without_answer(*, state: GraphState, runtime: Runtime) -> dict:
+async def resolve_without_answer(
+    *, state: GraphState, runtime: Runtime
+) -> dict[str, Any]:
     """Handle edge cases where no confident answer can be generated.
 
     - Triggered for chitchat, insufficient evidence, or partial evidence after max retries
@@ -1037,7 +1039,7 @@ def finalize(*, state: GraphState, payload: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"Unknown evidence verdict: {verdict}")
 
 
-def _chunk_sort_key(chunk: dict) -> tuple[int, int, str, str]:
+def _chunk_sort_key(chunk: dict[str, Any]) -> tuple[int, int, str, str]:
     start_sec = chunk.get("start_sec")
     section_number = _numeric_section_id(chunk.get("section_id"))
     return (
@@ -1050,7 +1052,9 @@ def _chunk_sort_key(chunk: dict) -> tuple[int, int, str, str]:
     )
 
 
-def _load_chunk_records_by_doc(config: RuntimeConfig) -> dict[str, list[dict]]:
+def _load_chunk_records_by_doc(
+    config: RuntimeConfig,
+) -> dict[str, list[dict[str, Any]]]:
     chunk_records = config.chunk_records
     if chunk_records is None:
         chunk_artifact_path = config.chunk_artifact_path
@@ -1061,7 +1065,7 @@ def _load_chunk_records_by_doc(config: RuntimeConfig) -> dict[str, list[dict]]:
             return {}
         chunk_records = load_chunk_records(path)
 
-    by_doc: dict[str, list[dict]] = {}
+    by_doc: dict[str, list[dict[str, Any]]] = {}
     for record in chunk_records:
         doc_id = record.get("doc_id")
         if not doc_id:

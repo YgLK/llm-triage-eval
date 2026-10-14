@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from support_graph.cli import handlers as cli
 
@@ -15,7 +15,7 @@ def test_fetch_kubernetes_docs_cli_prints_manifest(
     make_settings,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_fetch(output_dir, *, ref, replace):
         captured["output_dir"] = output_dir

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -18,7 +19,7 @@ def test_shared_enums_expose_supported_values_without_duplicate_constants() -> N
 
 
 def test_build_chat_model_uses_langchain_provider_abstraction_for_ollama() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init_chat_model(model, *, model_provider=None, **kwargs):
         captured["model"] = model
@@ -52,7 +53,7 @@ def test_build_chat_model_uses_langchain_provider_abstraction_for_ollama() -> No
 
 
 def test_build_chat_model_routes_openrouter_through_openai_provider() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init_chat_model(model, *, model_provider=None, **kwargs):
         captured["model"] = model
@@ -87,7 +88,7 @@ def test_build_chat_model_routes_openrouter_through_openai_provider() -> None:
 
 
 def test_build_embeddings_routes_openrouter_through_openai_provider() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init_embeddings(model, *, provider=None, **kwargs):
         captured["model"] = model

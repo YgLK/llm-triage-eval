@@ -142,7 +142,7 @@ class VarianceReport:
     experiment_urls: list[str] = field(default_factory=list)
 
 
-def _metric_value(result: dict, *path: str) -> Any:
+def _metric_value(result: dict[str, Any], *path: str) -> Any:
     current: Any = result.get("metrics", {})
     for key in path:
         current = current.get(key, {})
@@ -151,7 +151,7 @@ def _metric_value(result: dict, *path: str) -> Any:
     return current
 
 
-def retrieval_signature(prediction: dict) -> str:
+def retrieval_signature(prediction: dict[str, Any]) -> str:
     """A stable string identifying the retrieved chunks for one example."""
     chunks = prediction.get("retrieval_ranked_chunks") or prediction.get(
         "retrieved_chunks", []
@@ -164,7 +164,7 @@ def retrieval_signature(prediction: dict) -> str:
     return "|".join(chunk_ids)
 
 
-def _run_metrics(result: dict) -> RunMetrics:
+def _run_metrics(result: dict[str, Any]) -> RunMetrics:
     predictions = result.get("predictions", [])
     per_example_rpc: list[float] = []
     signatures: list[str] = []

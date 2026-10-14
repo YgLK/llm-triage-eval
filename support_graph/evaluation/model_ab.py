@@ -52,7 +52,7 @@ class CompatibilityGateResult:
     study_id: str = ""
 
 
-def fallback_count_for_result(result: dict) -> tuple[int, list[str]]:
+def fallback_count_for_result(result: dict[str, Any]) -> tuple[int, list[str]]:
     """Sum fallback_count across all predictions and collect fallback nodes."""
     total = 0
     nodes: set[str] = set()
@@ -64,7 +64,7 @@ def fallback_count_for_result(result: dict) -> tuple[int, list[str]]:
     return total, sorted(nodes)
 
 
-def runtime_error_count_for_result(result: dict) -> int:
+def runtime_error_count_for_result(result: dict[str, Any]) -> int:
     """Count predictions that have a runtime_error or a runtime_error failure label.
 
     ``evaluate_examples_async`` records per-example runtime errors as
