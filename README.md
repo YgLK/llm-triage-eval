@@ -85,7 +85,7 @@ Full rebuild path (fetch + chunk + index from a fresh docs snapshot):
 
 ```bash
 docker compose up -d postgres
-uv run grounded-support-rag fetch-kubernetes-docs --ref main --output raw/kubernetes/current
+uv run grounded-support-rag fetch-kubernetes-docs --ref 7ff168ffa18eb581d9cf0cbfb959f81dae6d78fd --output raw/kubernetes/current
 uv run grounded-support-rag build-chunks --domain kubernetes
 uv run grounded-support-rag index-docs --domain kubernetes
 uv run grounded-support-rag --config-file support_graph.kubernetes.toml doctor --domain kubernetes
