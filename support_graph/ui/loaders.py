@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import markdown as markdown_lib
 from pydantic import BaseModel, ValidationError
@@ -408,7 +408,7 @@ class WorkbenchArtifactLoader:
 
     def _build_trace_event_summary(
         self,
-        events: list[dict],
+        events: list[dict[str, Any]],
         *,
         trace_path: str,
     ) -> TraceEventSummary:
@@ -421,7 +421,9 @@ class WorkbenchArtifactLoader:
             }
         )
 
-    def _build_trace_event_views(self, events: list[dict]) -> list[TraceEventView]:
+    def _build_trace_event_views(
+        self, events: list[dict[str, Any]]
+    ) -> list[TraceEventView]:
         return [
             TraceEventView(
                 timestamp=self._optional_str(event.get("timestamp")),

@@ -79,8 +79,10 @@ GraphRoute = Literal["generate_response", "refine_query", "resolve_without_answe
 logger = get_logger(__name__)
 
 
-def _retrieval_trace_chunks(chunks: list[dict], limit: int = 5) -> list[dict]:
-    summaries: list[dict] = []
+def _retrieval_trace_chunks(
+    chunks: list[dict[str, Any]], limit: int = 5
+) -> list[dict[str, Any]]:
+    summaries: list[dict[str, Any]] = []
     for chunk in chunks[:limit]:
         summaries.append(
             {
@@ -617,7 +619,7 @@ async def run_graph_async(
         },
     ):
         result = await app.ainvoke(initial_state)
-    final_output = cast("dict", result["final_output"])
+    final_output = cast("dict[str, Any]", result["final_output"])
     logger.info(
         "Completed graph run %s example=%s decision=%s latency_ms=%.2f",
         runtime.run_id,

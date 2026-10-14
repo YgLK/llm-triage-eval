@@ -141,7 +141,7 @@ VARIANTS: tuple[ExperimentVariant, ...] = (
 )
 
 
-def _metric_value(result: dict, *path: str) -> float:
+def _metric_value(result: dict[str, Any], *path: str) -> float:
     current: Any = result.get("metrics", {})
     for key in path:
         current = current.get(key, {})
@@ -150,11 +150,13 @@ def _metric_value(result: dict, *path: str) -> float:
     return float(current)
 
 
-def _failure_count(result: dict, label: str) -> int:
+def _failure_count(result: dict[str, Any], label: str) -> int:
     return int(result.get("failure_counts", {}).get(label, 0))
 
 
-def _primary_deltas(control: dict, candidate: dict) -> dict[str, float]:
+def _primary_deltas(
+    control: dict[str, Any], candidate: dict[str, Any]
+) -> dict[str, float]:
     return {
         name: _metric_value(candidate, *path) - _metric_value(control, *path)
         for name, path in PRIMARY_METRICS
@@ -165,7 +167,9 @@ def _material_primary_gain(deltas: dict[str, float]) -> bool:
     return max(deltas.values(), default=0.0) >= 0.10
 
 
-def classify_variant(control: dict, candidate: dict) -> tuple[VariantStatus, str]:
+def classify_variant(
+    control: dict[str, Any], candidate: dict[str, Any]
+) -> tuple[VariantStatus, str]:
     if candidate["variant"]["id"] == "control":
         return "control", "Baseline anchor for comparison."
 
@@ -184,7 +188,7 @@ def classify_variant(control: dict, candidate: dict) -> tuple[VariantStatus, str
     return "didn't work", _why_it_moved(candidate, deltas)
 
 
-def _why_it_moved(candidate: dict, deltas: dict[str, float]) -> str:
+def _why_it_moved(candidate: dict[str, Any], deltas: dict[str, float]) -> str:
     variant_id: VariantId = candidate["variant"]["id"]
     positive = max(deltas.values(), default=0.0) > 0.0
 
@@ -205,7 +209,7 @@ def _why_it_moved(candidate: dict, deltas: dict[str, float]) -> str:
     assert_never(variant_id)
 
 
-def _variant_manifest(variant: ExperimentVariant, *, scope: str) -> dict:
+def _variant_manifest(variant: ExperimentVariant, *, scope: str) -> dict[str, Any]:
     return {
         "experiment": {
             "variant_id": variant["id"],
@@ -275,7 +279,7 @@ async def _run_variant(
 
 def _snapshot_result(
     experiment: ExperimentSnapshot, aggregate: dict[str, float]
-) -> dict:
+) -> dict[str, Any]:
     retrieval = {
         key: aggregate.get(key)
         for key in (
@@ -320,7 +324,7 @@ def _snapshot_result(
     }
 
 
-def _variant_score(result: dict) -> tuple[float, float, float, float, float]:
+def _variant_score(result: dict[str, Any]) -> tuple[float, float, float, float, float]:
     return (
         _metric_value(result, "generation", "answer", "end_to_end_success_rate"),
         _metric_value(result, "generation", "answer", "citation_coverage"),
@@ -330,7 +334,7 @@ def _variant_score(result: dict) -> tuple[float, float, float, float, float]:
     )
 
 
-def best_smoke_step(results: list[dict]) -> dict:
+def best_smoke_step(results: list[dict[str, Any]]) -> dict[str, Any]:
     comparisons = [
         item
         for item in results
@@ -341,14 +345,14 @@ def best_smoke_step(results: list[dict]) -> dict:
     return results[0]
 
 
-def smoke_step_clears_frozen_gate(result: dict) -> bool:
+def smoke_step_clears_frozen_gate(result: dict[str, Any]) -> bool:
     span = _metric_value(result, "retrieval", "answer", "span_recall_at_5")
     citation = _metric_value(result, "generation", "answer", "citation_coverage")
     e2e = _metric_value(result, "generation", "answer", "end_to_end_success_rate")
     return span >= 0.25 or citation >= 0.15 or e2e >= 0.40
 
 
-def _final_recommendation(results: list[dict]) -> tuple[str, str]:
+def _final_recommendation(results: list[dict[str, Any]]) -> tuple[str, str]:
     best = best_smoke_step(results)
     if best["variant"]["id"] == "control":
         return (
@@ -366,7 +370,7 @@ def _final_recommendation(results: list[dict]) -> tuple[str, str]:
     )
 
 
-def _summary_table_rows(results: list[dict]) -> list[str]:
+def _summary_table_rows(results: list[dict[str, Any]]) -> list[str]:
     lines = [
         "| Variant | Status | Doc R@3 | Span R@5 | ROUGE-L | F1 | Citation | E2E | Avg Latency (s) |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -408,9 +412,9 @@ def write_experiment_summary(
     domain: DomainLike,
     split: DatasetSplitLike,
     limit: int,
-    results: list[dict],
+    results: list[dict[str, Any]],
     summary_timestamp: datetime,
-    frozen_result: dict | None = None,
+    frozen_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not results:
         raise ValueError("results must not be empty.")
@@ -529,14 +533,14 @@ async def run_smoke10_experiment_async(
     policy: Any = None,
     corpus_manifest_path: Path = Path("manifest.json"),
     git_state: Any = None,
-) -> dict:
+) -> dict[str, Any]:
     examples, _ = load_eval_examples(settings, domain, split, "smoke")
     selected_examples = [dict(example) for example in examples[:limit]]
     started_at = now or datetime.now().astimezone()
     base_config = build_eval_config(settings, domain)
     graph_runner = run_graph_func or run_graph_async
     study_id = f"{started_at.strftime('%Y%m%d')}-{domain}-smoke-retrieval-ablation"
-    results: list[dict] = []
+    results: list[dict[str, Any]] = []
 
     for variant in VARIANTS:
         result = await _run_variant(
@@ -568,7 +572,7 @@ async def run_smoke10_experiment_async(
         result["status"] = status
         result["status_reason"] = reason
 
-    frozen_result: dict | None = None
+    frozen_result: dict[str, Any] | None = None
     best = best_smoke_step(results)
     if smoke_step_clears_frozen_gate(best):
         frozen_examples, frozen_subset = load_eval_examples(

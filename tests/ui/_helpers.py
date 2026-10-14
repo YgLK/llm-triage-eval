@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from support_graph.artifacts import (
     build_trace_file,
@@ -24,14 +24,14 @@ REPORT_ID = "20260318-143000-kubernetes-smoke10-experiment-summary"
 STANDALONE_RUN_ID = "run-7df0f6c3fb11"
 
 
-def write_json(path: Path, payload: dict) -> None:
+def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, ensure_ascii=True, indent=2) + "\n", encoding="utf-8"
     )
 
 
-def write_jsonl(path: Path, records: list[dict]) -> None:
+def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "\n".join(json.dumps(record, ensure_ascii=True) for record in records) + "\n",
@@ -77,7 +77,7 @@ def _chunk(
     doc_id: str,
     rank: int | None = None,
     text: str = "Document text",
-) -> dict:
+) -> dict[str, Any]:
     payload = {
         "chunk_id": chunk_id,
         "doc_id": doc_id,
@@ -98,7 +98,7 @@ def _chunk(
     return payload
 
 
-def _trace_summary(trace_path: str, *, final_query: str) -> dict:
+def _trace_summary(trace_path: str, *, final_query: str) -> dict[str, Any]:
     return {
         "retrieval_attempts": 1,
         "final_query": final_query,
@@ -119,7 +119,7 @@ def _trace_summary(trace_path: str, *, final_query: str) -> dict:
 
 def _per_example_metrics(
     *, citations_valid: float, citation_coverage: float | None
-) -> dict:
+) -> dict[str, Any]:
     return {
         "doc_recall_at_1": 1.0,
         "doc_recall_at_3": 1.0,
@@ -145,7 +145,7 @@ def _prediction_record(
     target_text: str,
     final_query: str,
     failure_label: str | None,
-) -> dict:
+) -> dict[str, Any]:
     return {
         "example_id": example_id,
         "target_mode": "answer",
@@ -185,7 +185,7 @@ def _retrieval_record(
     target_text: str,
     final_query: str,
     failure_label: str | None,
-) -> dict:
+) -> dict[str, Any]:
     return {
         "example_id": example_id,
         "target_mode": "answer",

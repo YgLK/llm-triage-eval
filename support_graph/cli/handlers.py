@@ -7,7 +7,7 @@ import sys
 import tempfile
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any
 
 from langsmith.run_helpers import trace, tracing_context
 from langsmith.utils import LangSmithError
@@ -300,7 +300,7 @@ def _required_eval_run_dir(
     return output_dir
 
 
-def _answer_example_count(examples: list[dict]) -> int:
+def _answer_example_count(examples: list[dict[str, Any]]) -> int:
     """Count the number of examples with a target mode of 'answer'."""
     return sum(1 for example in examples if example.get("target_mode") == "answer")
 
@@ -309,7 +309,7 @@ def load_example_record(
     example_id: str,
     settings: Settings,
     domain: DomainLike | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Load a single example record by ID from committed/derived artifacts."""
     candidate_paths = []
     if domain is not None:
@@ -574,18 +574,15 @@ def _benchmark_embeddings(args: argparse.Namespace) -> int:
         args.sample_size,
         args.batch_size,
     )
-    result = cast(
-        "dict",
-        run_async_boundary(
-            benchmark_embeddings(
-                embedding_model=config.embedding_model,
-                chunk_records=chunk_records,
-                embeddings=embeddings,
-                sample_size=args.sample_size,
-                batch_size=args.batch_size,
-                warmup=not args.skip_warmup,
-            )
-        ),
+    result = run_async_boundary(
+        benchmark_embeddings(
+            embedding_model=config.embedding_model,
+            chunk_records=chunk_records,
+            embeddings=embeddings,
+            sample_size=args.sample_size,
+            batch_size=args.batch_size,
+            warmup=not args.skip_warmup,
+        )
     )
     estimated_minutes = (
         result["estimated_total_seconds"] / 60
@@ -674,10 +671,10 @@ def _run_example(args: argparse.Namespace) -> int:
                     run_id=run_id,
                 ) as root_run,
             ):
-                result_payload = cast("dict", run_async_boundary(graph_call))
+                result_payload = run_async_boundary(graph_call)
             langsmith_url = root_run.get_url()
         else:
-            result_payload = cast("dict", run_async_boundary(graph_call))
+            result_payload = run_async_boundary(graph_call)
         trace_summary = dict(result_payload.get("trace_summary", {}))
         trace_summary.pop("trace_path", None)
         result_payload = {**result_payload, "trace_summary": trace_summary}
@@ -825,20 +822,17 @@ def _experiment_smoke10(args: argparse.Namespace) -> int:
     domain = settings.selected_domain(args.domain)
     gateway = build_langsmith_gateway(settings.runtime)
 
-    result = cast(
-        "dict",
-        run_async_boundary(
-            run_smoke10_experiment_async(
-                settings=settings,
-                domain=domain,
-                split=args.split,
-                limit=args.limit,
-                gateway=gateway,
-                policy=_baseline_policy(settings, str(domain), "smoke"),
-                corpus_manifest_path=settings.dataset.root / "manifest.json",
-                git_state=read_git_state(settings.paths.project_root),
-            )
-        ),
+    result = run_async_boundary(
+        run_smoke10_experiment_async(
+            settings=settings,
+            domain=domain,
+            split=args.split,
+            limit=args.limit,
+            gateway=gateway,
+            policy=_baseline_policy(settings, str(domain), "smoke"),
+            corpus_manifest_path=settings.dataset.root / "manifest.json",
+            git_state=read_git_state(settings.paths.project_root),
+        )
     )
     print_lines(format_experiment_output(result, settings))
     return 0

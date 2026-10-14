@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, get_type_hints
+from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
 from support_graph.data.eval_subsets import write_subset_jsonl
 from support_graph.evaluation import evaluate
@@ -1804,7 +1804,7 @@ def _kube_smoke_run(
     make_settings,
     tmp_path: Path,
     run_graph_func,
-) -> dict:
+) -> dict[str, Any]:
     settings = make_settings(project_root=tmp_path, enabled_domains=("kubernetes",))
     now = datetime(2026, 6, 28, 12, 0, tzinfo=UTC)
     return asyncio.run(

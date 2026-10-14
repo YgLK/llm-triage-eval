@@ -298,7 +298,7 @@ def build_metadata_filter(
     *,
     domain: str | None = None,
     doc_ids: list[str] | str | None = None,
-) -> dict | None:
+) -> dict[str, Any] | None:
     """Construct a metadata filter dictionary for vector search.
 
     Translates basic criteria into vector store-compatible filters:

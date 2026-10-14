@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -24,7 +25,7 @@ from support_graph.evaluation.variance import (
 
 
 def test_variance_study_tags_each_hosted_repetition(monkeypatch, make_settings) -> None:
-    calls: list[dict] = []
+    calls: list[dict[str, Any]] = []
     settings = make_settings()
     snapshot = ExperimentSnapshot(
         id="exp-1",

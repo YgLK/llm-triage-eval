@@ -36,7 +36,7 @@ def make_settings(repo_root: Path):
         missing_fields: list[str] | None = None,
         has_index: bool = True,
         enabled_domains: tuple[str, ...] = ("kubernetes",),
-        overrides: dict | None = None,
+        overrides: dict[str, Any] | None = None,
     ) -> SimpleNamespace:
         root = Path(project_root) if project_root is not None else repo_root
         domain = enabled_domains[0] if enabled_domains else "kubernetes"
@@ -158,7 +158,7 @@ def make_settings(repo_root: Path):
 
 
 @pytest.fixture
-def runtime_example() -> dict:
+def runtime_example() -> dict[str, Any]:
     return {
         "example_id": "kubernetes::pods::turn_2",
         "domain": "kubernetes",

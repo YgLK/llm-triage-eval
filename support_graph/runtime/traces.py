@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 
-def write_trace_event(path: str | Path, event: dict) -> Path:
+def write_trace_event(path: str | Path, event: dict[str, Any]) -> Path:
     trace_path = Path(path)
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -24,11 +24,11 @@ def write_trace_event(path: str | Path, event: dict) -> Path:
     return trace_path
 
 
-def load_trace_events(path: str | Path) -> list[dict]:
+def load_trace_events(path: str | Path) -> list[dict[str, Any]]:
     trace_path = Path(path)
     if not trace_path.exists():
         return []
-    events: list[dict] = []
+    events: list[dict[str, Any]] = []
     for line in trace_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             events.append(json.loads(line))
@@ -36,10 +36,10 @@ def load_trace_events(path: str | Path) -> list[dict]:
 
 
 def summarize_trace_events(  # noqa: C901 - branchy per-node summary aggregation
-    events: Iterable[dict],
+    events: Iterable[dict[str, Any]],
     *,
     trace_path: str | Path | None = None,
-) -> dict:
+) -> dict[str, Any]:
     ordered_events = list(events)
     graph_path = [str(event["node"]) for event in ordered_events if event.get("node")]
     node_latency_ms: dict[str, list[float]] = {}
@@ -50,8 +50,8 @@ def summarize_trace_events(  # noqa: C901 - branchy per-node summary aggregation
     total_latency_ms = 0.0
     retrieval_ranked_count = 0
     retrieved_count = 0
-    fallback_events: list[dict] = []
-    observability: dict = {}
+    fallback_events: list[dict[str, Any]] = []
+    observability: dict[str, Any] = {}
 
     for event in ordered_events:
         node = ""

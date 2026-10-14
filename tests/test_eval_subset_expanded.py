@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 from support_graph import providers
 from support_graph.types import EvalSubset
@@ -34,7 +35,7 @@ def _config(**overrides) -> SimpleNamespace:
 
 
 def test_chat_provider_kwargs_defaults_preserve_temperature_zero() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init(model, *, model_provider=None, **kwargs):
         captured.update(kwargs)
@@ -47,7 +48,7 @@ def test_chat_provider_kwargs_defaults_preserve_temperature_zero() -> None:
 
 
 def test_chat_provider_kwargs_passes_seed_when_set() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init(model, *, model_provider=None, **kwargs):
         captured.update(kwargs)
@@ -58,7 +59,7 @@ def test_chat_provider_kwargs_passes_seed_when_set() -> None:
 
 
 def test_chat_provider_kwargs_passes_provider_routing_extra_body() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init(model, *, model_provider=None, **kwargs):
         captured.update(kwargs)
@@ -77,7 +78,7 @@ def test_chat_provider_kwargs_passes_provider_routing_extra_body() -> None:
 
 
 def test_chat_provider_kwargs_omits_extra_body_when_routing_unset() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init(model, *, model_provider=None, **kwargs):
         captured.update(kwargs)
@@ -88,7 +89,7 @@ def test_chat_provider_kwargs_omits_extra_body_when_routing_unset() -> None:
 
 
 def test_chat_provider_kwargs_uses_configurable_temperature() -> None:
-    captured: dict = {}
+    captured: dict[str, Any] = {}
 
     def fake_init(model, *, model_provider=None, **kwargs):
         captured.update(kwargs)

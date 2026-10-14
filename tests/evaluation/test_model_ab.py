@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
 from support_graph.evaluation.model_ab import (
@@ -83,7 +84,7 @@ def test_compatibility_gate_uses_tagged_hosted_experiment(
     monkeypatch,
     make_runtime_config,
 ):
-    calls: list[dict] = []
+    calls: list[dict[str, Any]] = []
     snapshot = ExperimentSnapshot(
         id="exp-model",
         name="model",

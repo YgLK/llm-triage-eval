@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from support_graph.evaluation.contracts import DatasetRef
+from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
 from support_graph.evaluation.datasets import (
     dataset_name,
     dataset_sha256,
@@ -38,6 +38,28 @@ class FakeGateway:
         self.upsert_dataset_examples_calls.append(
             {"dataset": dataset, "examples": examples}
         )
+
+    async def ping(self) -> None:
+        return None
+
+    async def evaluate(self, **kwargs: Any) -> ExperimentSnapshot:
+        raise NotImplementedError
+
+    async def read_experiment(self, experiment_id: str) -> ExperimentSnapshot:
+        raise NotImplementedError
+
+    async def list_experiments(self, dataset_id: str) -> tuple[ExperimentSnapshot, ...]:
+        raise NotImplementedError
+
+    async def update_experiment_metadata(
+        self, experiment_id: str, metadata: dict[str, Any]
+    ) -> ExperimentSnapshot:
+        raise NotImplementedError
+
+    async def list_trace_records(
+        self, experiment_id: str
+    ) -> tuple[dict[str, Any], ...]:
+        raise NotImplementedError
 
 
 def test_dataset_hash_is_stable_across_mapping_key_order() -> None:
