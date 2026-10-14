@@ -37,7 +37,9 @@ from support_graph.runtime.schemas import (
     FallbackResponseModel,
     GraphState,
     GraphStreamEvent,
+    ResponseDeltaEvent,
     ResponseModel,
+    ResponseStartedEvent,
     RouteModel,
     Runtime,
     RuntimeResources,
@@ -107,7 +109,7 @@ def _response_started_event(
     runtime: Runtime,
     node_name: str,
     decision: Decision | None,
-) -> GraphStreamEvent:
+) -> ResponseStartedEvent:
     return {
         "kind": "response_started",
         "node": node_name,
@@ -177,7 +179,7 @@ async def _emit_buffered_response_preview(
         ),
     )
     for delta in _response_deltas(str(payload.get("response_text", ""))):
-        delta_event: GraphStreamEvent = {
+        delta_event: ResponseDeltaEvent = {
             "kind": "response_delta",
             "node": node_name,
             "run_id": runtime.run_id,
@@ -225,16 +227,14 @@ async def _emit_streaming_answer_preview(
             if not delta:
                 continue
             deltas.append(delta)
-            await _emit_graph_event(
-                runtime,
-                {
-                    "kind": "response_delta",
-                    "node": node_name,
-                    "run_id": runtime.run_id,
-                    "example_id": state.get("example_id"),
-                    "delta": delta,
-                },
-            )
+            delta_event: ResponseDeltaEvent = {
+                "kind": "response_delta",
+                "node": node_name,
+                "run_id": runtime.run_id,
+                "example_id": state.get("example_id"),
+                "delta": delta,
+            }
+            await _emit_graph_event(runtime, delta_event)
     except Exception as exc:
         logger.warning(
             "%s preview streaming fell back to buffered output: %s",

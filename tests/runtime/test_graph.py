@@ -515,3 +515,42 @@ def test_astream_graph_events_emits_milestones_and_response_deltas(
         "generate_response",
         "finalize",
     ]
+
+
+def test_astream_graph_events_error_event_carries_run_id(
+    monkeypatch,
+    tmp_path: Path,
+    runtime_example: dict,
+    make_runtime_config,
+) -> None:
+    def broken_retrieve_docs(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("retrieval blew up")
+
+    monkeypatch.setattr(
+        graph,
+        "prepare_query",
+        lambda *args, **kwargs: "deployment stalled kubernetes",
+        raising=False,
+    )
+    monkeypatch.setattr(graph, "retrieve_docs", broken_retrieve_docs, raising=False)
+    monkeypatch.setattr(
+        graph, "_trace", lambda *args, **kwargs: asyncio.sleep(0), raising=False
+    )
+
+    async def collect_events() -> list[GraphStreamEvent]:
+        return [
+            event
+            async for event in graph.astream_graph_events(
+                example=runtime_example,
+                config=make_runtime_config(neighbor_expansion=False),
+                run_id="run-error",
+                trace_path=tmp_path / "run-error.jsonl",
+                max_attempts=1,
+            )
+        ]
+
+    events = asyncio.run(collect_events())
+    error = next(event for event in events if event["kind"] == "error")
+    assert error["run_id"] == "run-error"
+    assert error["exception_type"] == "RuntimeError"
+    assert "retrieval blew up" in error["error"]
