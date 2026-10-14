@@ -10,9 +10,10 @@ import tempfile
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from support_graph.types import Document, DocumentSpan
+if TYPE_CHECKING:
+    from support_graph.types import Document, DocumentSpan
 
 KUBERNETES_WEBSITE_REPO = "https://github.com/kubernetes/website.git"
 KUBERNETES_DOCS_SUBPATH = Path("content/en/docs")

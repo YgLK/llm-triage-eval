@@ -5,13 +5,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from langsmith import Client
 from langsmith.evaluation import aevaluate
 from langsmith.utils import LangSmithNotFoundError
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
@@ -19,6 +17,11 @@ from support_graph.evaluation.contracts import (
     FeedbackValue,
 )
 from support_graph.runtime.observability import build_langsmith_client
+
+if TYPE_CHECKING:
+    from langsmith import Client
+
+    from support_graph.config.runtime import RuntimeConfig
 
 
 class SdkLangSmithGateway:

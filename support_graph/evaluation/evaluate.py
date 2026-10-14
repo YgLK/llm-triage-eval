@@ -9,13 +9,12 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
 from datetime import datetime
-from jinja2 import Environment, FileSystemLoader
 from pathlib import Path
 from statistics import mean
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from jinja2 import Environment, FileSystemLoader
 from sacrebleu.metrics import BLEU
 
 from support_graph.artifacts import (
@@ -29,16 +28,18 @@ from support_graph.config.runtime import (
     RuntimeExperimentOverrides,
     apply_runtime_experiment_overrides,
 )
-from support_graph.config.settings import Settings
-from support_graph.logging_utils import get_logger
 from support_graph.data.eval_subsets import load_subset_jsonl
+from support_graph.logging_utils import get_logger
 from support_graph.providers import (
     chat_provider as resolved_chat_provider,
+)
+from support_graph.providers import (
     chat_provider_base_url,
-    embedding_provider as resolved_embedding_provider,
     embedding_provider_base_url,
 )
-from support_graph.types import RequiredPoint
+from support_graph.providers import (
+    embedding_provider as resolved_embedding_provider,
+)
 from support_graph.runtime.graph import resolve_runtime_resources_async, run_graph_async
 from support_graph.runtime.traces import (
     load_trace_events,
@@ -54,39 +55,45 @@ from support_graph.types import (
     EvalSubsetLike,
     Example,
     NormalizedRetrievalHit,
+    RequiredPoint,
     parse_dataset_split,
     parse_domain,
     parse_eval_subset,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from support_graph.config.settings import Settings
+
 __all__ = [
-    "load_eval_examples",
-    "build_eval_config",
-    "with_config_overrides",
-    "build_run_id",
-    "evaluate_examples_async",
-    "evaluate_split_async",
-    "doc_recall_at_k",
-    "span_recall_at_k",
-    "mrr_at_k",
-    "citation_coverage",
-    "citations_map_to_retrieved",
-    "rouge_l_f1",
-    "token_f1",
-    "exact_match",
-    "sacrebleu_score",
-    "hit_at_k",
-    "precision_at_k",
-    "graded_mrr_at_k",
-    "ndcg_at_k",
-    "required_point_coverage",
-    "forbidden_claims_hit",
-    "has_rag_eval_fields",
     "RAGTriadJudge",
     "aggregate_metrics",
+    "build_eval_config",
+    "build_run_id",
+    "citation_coverage",
+    "citations_map_to_retrieved",
+    "doc_recall_at_k",
+    "evaluate_examples_async",
+    "evaluate_split_async",
+    "exact_match",
     "failure_label",
+    "forbidden_claims_hit",
+    "graded_mrr_at_k",
+    "has_rag_eval_fields",
+    "hit_at_k",
+    "load_eval_examples",
+    "mrr_at_k",
+    "ndcg_at_k",
+    "precision_at_k",
     "prediction_metrics",
     "prediction_record",
+    "required_point_coverage",
+    "rouge_l_f1",
+    "sacrebleu_score",
+    "span_recall_at_k",
+    "token_f1",
+    "with_config_overrides",
 ]
 
 
@@ -447,7 +454,7 @@ class RAGTriadJudge:
     deterministic v1 metrics.
     """
 
-    def __init__(self, inner: Any | None = None):
+    def __init__(self, inner: Any | None = None) -> None:
         self._inner = inner
 
     @classmethod
@@ -571,23 +578,24 @@ def failure_label(
                 ):
                     return "abstained_with_evidence"
                 return "wrong_doc"
-            if (metrics.get("doc_recall_at_3") or 0.0) == 0.0:
+            if not (metrics.get("doc_recall_at_3") or 0.0):
                 if len(example.get("turns_before_target", [])) >= 3:
                     return "missed_history"
                 return "wrong_doc"
-            if (metrics.get("doc_recall_at_3") or 0.0) > 0.0 and (
+            if (metrics.get("doc_recall_at_3") or 0.0) > 0.0 and not (
                 metrics.get("span_recall_at_5") or 0.0
-            ) == 0.0:
+            ):
                 return "right_doc_wrong_section"
-            if (metrics.get("citations_valid") or 0.0) == 0.0 or (
-                metrics.get("citation_coverage") or 0.0
-            ) < 1.0:
+            if (
+                not (metrics.get("citations_valid") or 0.0)
+                or (metrics.get("citation_coverage") or 0.0) < 1.0
+            ):
                 return "weak_citations"
-            if (metrics.get("end_to_end_success") or 0.0) == 0.0:
+            if not (metrics.get("end_to_end_success") or 0.0):
                 return "unsupported_answer"
             return None
         case "follow_up":
-            if (metrics.get("doc_recall_at_3") or 0.0) == 0.0:
+            if not (metrics.get("doc_recall_at_3") or 0.0):
                 return "wrong_doc"
             return None
     raise ValueError(f"Unknown target_mode: {target_mode}")
@@ -605,9 +613,9 @@ def _rag_failure_label(
     target_mode = example.get("target_mode")
     decision = prediction.get("decision")
     if target_mode != "answer":
-        if (metrics.get("hit_at_k") or 0.0) == 0.0 and (
+        if not (metrics.get("hit_at_k") or 0.0) and not (
             metrics.get("doc_recall_at_3") or 0.0
-        ) == 0.0:
+        ):
             return "retrieval_miss"
         return None
     if decision == "clarify":
@@ -630,12 +638,13 @@ def _rag_failure_label(
         return "retrieval_miss"
     # Retrieved an on-target source but maybe wrong section.
     expected_hits = (metrics.get("doc_recall_at_3") or 0.0) > 0.0
-    span_miss = (metrics.get("span_recall_at_5") or 0.0) == 0.0
+    span_miss = not (metrics.get("span_recall_at_5") or 0.0)
     if expected_hits and span_miss and (metrics.get("precision_at_k") or 0.0) < 1.0:
         return "right_source_wrong_section"
-    if (metrics.get("citations_valid") or 0.0) == 0.0 or (
-        metrics.get("citation_coverage") or 0.0
-    ) < 1.0:
+    if (
+        not (metrics.get("citations_valid") or 0.0)
+        or (metrics.get("citation_coverage") or 0.0) < 1.0
+    ):
         return "weak_citations"
     faithfulness = metrics.get("faithfulness")
     if faithfulness is not None and faithfulness < 1.0:
@@ -657,7 +666,7 @@ def _load_or_build_examples(
     resolved_split = parse_dataset_split(split)
     path = settings.paths.examples_dir / f"{resolved_domain}_{resolved_split}.jsonl"
     if path.exists():
-        return cast(list[Example], load_subset_jsonl(path))
+        return cast("list[Example]", load_subset_jsonl(path))
     raise FileNotFoundError(
         f"Full-validation examples artifact not found for {resolved_domain} {resolved_split}: {path}"
     )
@@ -691,7 +700,7 @@ def load_eval_examples(
         EvalSubset.FROZEN_EXPERIMENT,
     }:
         path = _eval_subset_path(settings, domain, resolved_subset)
-        return cast(list[Example], load_subset_jsonl(path)), str(resolved_subset)
+        return cast("list[Example]", load_subset_jsonl(path)), str(resolved_subset)
     examples = _load_or_build_examples(settings, domain, split)
     return examples, str(EvalSubset.FULL_VALIDATION)
 
@@ -838,7 +847,7 @@ def prediction_metrics(
         example.get("target_mode") == "answer"
         and prediction.get("decision") == "answer"
         and retrieved_doc_success
-        and citations_valid == 1.0
+        and citations_valid
         and text_success
     )
     metrics: dict = {
@@ -1028,7 +1037,7 @@ def aggregate_metrics(predictions: list[dict]) -> dict:
             0,
             min(
                 len(ordered_latencies) - 1,
-                int(round(0.95 * (len(ordered_latencies) - 1))),
+                round(0.95 * (len(ordered_latencies) - 1)),
             ),
         )
         p95_latency = ordered_latencies[p95_index]
@@ -1265,7 +1274,8 @@ def _summary_lines(
     )
 
     recommendation = "keep"
-    if failure_counts or generation.get("end_to_end_success_rate") == 0.0:
+    end_to_end_rate = generation.get("end_to_end_success_rate")
+    if failure_counts or (end_to_end_rate is not None and not end_to_end_rate):
         recommendation = "investigate"
 
     env = Environment(

@@ -6,11 +6,10 @@ import json
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, Protocol, TypedDict, assert_never, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, assert_never, cast
 
 from support_graph.artifacts import eval_report_artifacts
 from support_graph.config.runtime import RuntimeExperimentOverrides
-from support_graph.evaluation.contracts import ExperimentSnapshot
 from support_graph.evaluation.evaluate import (
     build_eval_config,
     load_eval_examples,
@@ -25,6 +24,8 @@ from support_graph.types import (
     DomainLike,
 )
 
+if TYPE_CHECKING:
+    from support_graph.evaluation.contracts import ExperimentSnapshot
 
 VariantId = Literal[
     "control",
@@ -574,7 +575,7 @@ async def run_smoke10_experiment_async(
             settings, domain, split, "frozen_experiment"
         )
         frozen_examples = [dict(example) for example in frozen_examples]
-        variant = cast(ExperimentVariant, best["variant"])
+        variant = cast("ExperimentVariant", best["variant"])
         frozen_result = await _run_variant(
             settings=settings,
             examples=frozen_examples,

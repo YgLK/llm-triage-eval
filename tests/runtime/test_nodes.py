@@ -223,7 +223,7 @@ def test_generate_response_propagates_timeout_errors(monkeypatch) -> None:
         raising=False,
     )
 
-    with pytest.raises(LLMCallTimeoutError, match="1.0s"):
+    with pytest.raises(LLMCallTimeoutError, match=r"1\.0s"):
         asyncio.run(
             nodes.generate_response(
                 state=_state(verdict="sufficient"),

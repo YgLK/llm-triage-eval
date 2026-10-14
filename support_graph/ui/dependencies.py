@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi.templating import Jinja2Templates
-
 if TYPE_CHECKING:
+    from fastapi.templating import Jinja2Templates
+
     from support_graph.config.settings import Settings
     from support_graph.ui.loaders import WorkbenchArtifactLoader
 

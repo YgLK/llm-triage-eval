@@ -13,22 +13,24 @@ from tqdm import tqdm
 
 from support_graph.providers import (
     ProviderConfigLike,
+)
+from support_graph.providers import (
     build_embeddings as build_provider_embeddings,
 )
 from support_graph.types import ChunkRecord, DomainLike, parse_domain
 
 __all__ = [
     "build_collection_name",
-    "build_vector_id",
-    "normalize_postgres_connection",
-    "load_chunk_records",
-    "validate_index_config",
     "build_embeddings",
+    "build_vector_id",
     "chunk_record_to_document",
     "chunk_records_to_documents",
-    "index_documents",
-    "load_indexed_chunk_ids",
     "collection_row_count",
+    "index_documents",
+    "load_chunk_records",
+    "load_indexed_chunk_ids",
+    "normalize_postgres_connection",
+    "validate_index_config",
 ]
 
 
@@ -170,12 +172,14 @@ def load_indexed_chunk_ids(connection: str, collection_name: str) -> set[str]:
         join langchain_pg_collection c on e.collection_id = c.uuid
         where c.name = %s
     """
-    with psycopg.connect(
-        psycopg_connection_string(connection), connect_timeout=5
-    ) as conn:
-        with conn.cursor() as cur:
-            cur.execute(query, (collection_name,))
-            return {row[0] for row in cur.fetchall() if row[0]}
+    with (
+        psycopg.connect(
+            psycopg_connection_string(connection), connect_timeout=5
+        ) as conn,
+        conn.cursor() as cur,
+    ):
+        cur.execute(query, (collection_name,))
+        return {row[0] for row in cur.fetchall() if row[0]}
 
 
 def collection_row_count(connection: str, collection_name: str) -> int:
@@ -185,13 +189,15 @@ def collection_row_count(connection: str, collection_name: str) -> int:
         join langchain_pg_collection c on e.collection_id = c.uuid
         where c.name = %s
     """
-    with psycopg.connect(
-        psycopg_connection_string(connection), connect_timeout=5
-    ) as conn:
-        with conn.cursor() as cur:
-            cur.execute(query, (collection_name,))
-            row = cur.fetchone()
-            return int(row[0]) if row is not None else 0
+    with (
+        psycopg.connect(
+            psycopg_connection_string(connection), connect_timeout=5
+        ) as conn,
+        conn.cursor() as cur,
+    ):
+        cur.execute(query, (collection_name,))
+        row = cur.fetchone()
+        return int(row[0]) if row is not None else 0
 
 
 def index_documents(

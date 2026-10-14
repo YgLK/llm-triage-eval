@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from support_graph.cli import handlers as cli
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_fetch_kubernetes_docs_cli_prints_manifest(

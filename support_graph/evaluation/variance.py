@@ -25,23 +25,27 @@ import random
 from dataclasses import dataclass, field
 from datetime import datetime
 from statistics import mean, stdev
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any
 
 from support_graph.artifacts import eval_report_artifacts
-from support_graph.evaluation.contracts import ExperimentSnapshot
 from support_graph.evaluation.hosted import run_hosted_evaluation
 from support_graph.logging_utils import get_logger
 from support_graph.runtime.graph import run_graph_async
-from support_graph.types import DatasetSplitLike, DomainLike
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from support_graph.evaluation.contracts import ExperimentSnapshot
+    from support_graph.types import DatasetSplitLike, DomainLike
 
 __all__ = [
+    "RunMetrics",
+    "VarianceReport",
     "bootstrap_mean_ci",
     "mean_std",
     "recommended_k",
-    "RunMetrics",
-    "VarianceReport",
-    "retrieval_signature",
     "retrieval_determinism_check",
+    "retrieval_signature",
     "run_variance_study_async",
     "write_variance_report",
 ]
@@ -89,8 +93,8 @@ def bootstrap_mean_ci(
         boot_means.append(mean(sample))
     boot_means.sort()
     alpha = (1.0 - ci) / 2.0
-    lower_index = max(0, int(math.floor(alpha * n_boot)))
-    upper_index = min(n_boot - 1, int(math.ceil((1.0 - alpha) * n_boot)) - 1)
+    lower_index = max(0, math.floor(alpha * n_boot))
+    upper_index = min(n_boot - 1, math.ceil((1.0 - alpha) * n_boot) - 1)
     return boot_means[lower_index], boot_means[upper_index]
 
 
@@ -106,7 +110,7 @@ def recommended_k(
     if pilot_std <= 0:
         return 2
     needed = (z * pilot_std / desired_half_width) ** 2
-    return max(2, int(math.ceil(needed)))
+    return max(2, math.ceil(needed))
 
 
 @dataclass(slots=True)

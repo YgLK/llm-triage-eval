@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_tools.embedding_map import embedding_map
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _record(

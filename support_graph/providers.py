@@ -10,8 +10,8 @@ from langchain.embeddings import init_embeddings
 from support_graph.types import ChoiceStrEnum
 
 __all__ = [
-    "DEFAULT_PROVIDER_TYPE",
     "DEFAULT_OPENROUTER_BASE_URL",
+    "DEFAULT_PROVIDER_TYPE",
     "Provider",
     "ProviderConfigLike",
     "build_chat_model",

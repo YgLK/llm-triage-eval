@@ -5,13 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from support_graph.types import TargetMode
+if TYPE_CHECKING:
+    from support_graph.types import TargetMode
 
 
 def _subset_sort_key(example: dict, salt: str) -> tuple[str, str]:
     example_id = str(example["example_id"])
-    digest = hashlib.sha256(f"{salt}:{example_id}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{salt}:{example_id}".encode()).hexdigest()
     return digest, example_id
 
 

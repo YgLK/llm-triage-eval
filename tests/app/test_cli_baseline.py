@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from support_graph.cli.parser import CliHandlers, build_parser
 from support_graph.cli import handlers as cli
+from support_graph.cli.parser import CliHandlers, build_parser
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_baseline_promote_parser_requires_id_and_reason() -> None:

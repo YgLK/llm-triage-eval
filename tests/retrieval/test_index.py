@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import inspect
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from support_graph.retrieval import index
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHUNK_ARTIFACT = REPO_ROOT / "data" / "derived" / "chunks" / "kubernetes.jsonl"
@@ -101,10 +101,10 @@ def test_index_documents_converts_chunks_to_documents_and_forwards_to_vectorstor
 
     captured = {}
 
+    @dataclass
     class FakeDocument:
-        def __init__(self, page_content: str, metadata: dict):
-            self.page_content = page_content
-            self.metadata = metadata
+        page_content: str
+        metadata: dict
 
     class FakeVectorStore:
         @classmethod

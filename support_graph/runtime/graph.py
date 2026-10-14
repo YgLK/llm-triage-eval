@@ -5,16 +5,15 @@ from __future__ import annotations
 import asyncio
 import inspect
 import time
-from collections.abc import AsyncIterator
-from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from langgraph.graph import END, START, StateGraph
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.logging_utils import get_logger
 from support_graph.providers import (
     chat_provider as resolved_chat_provider,
+)
+from support_graph.providers import (
     embedding_provider as resolved_embedding_provider,
 )
 from support_graph.retrieval.retrieve import build_query_context
@@ -53,6 +52,12 @@ from support_graph.runtime.schemas import (
     fallback_metadata,
     strip_internal_fields,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+    from pathlib import Path
+
+    from support_graph.config.runtime import RuntimeConfig
 
 __all__ = [
     "astream_graph_events",
@@ -101,7 +106,7 @@ def _latency_ms(started: float) -> float:
 
 
 def _graph_path(state: GraphState, node_name: str) -> list[str]:
-    return state.get("graph_path", []) + [node_name]
+    return [*state.get("graph_path", []), node_name]
 
 
 def _query_example(state: GraphState) -> dict[str, Any]:
@@ -117,7 +122,7 @@ def _query_and_context(prepared: Any, state: GraphState) -> tuple[str, dict[str,
     if isinstance(prepared, tuple):
         return prepared
     return str(prepared), cast(
-        dict[str, Any], build_query_context(_query_example(state))
+        "dict[str, Any]", build_query_context(_query_example(state))
     )
 
 
@@ -143,7 +148,7 @@ def _response_state_update(
 def _normalize_final_output(
     state: GraphState, payload: dict[str, Any], *, runtime: Runtime
 ) -> dict[str, Any]:
-    graph_path = state.get("graph_path", []) + ["finalize"]
+    graph_path = [*state.get("graph_path", []), "finalize"]
     fallback_events = list(state.get("fallback_events", []))
     fallback_nodes = [
         str(event.get("node"))
@@ -215,8 +220,9 @@ def _updated_fallback_events(
     fallback = fallback_metadata(payload)
     if fallback is None:
         return None
-    return list(state.get("fallback_events", [])) + [
-        cast(FallbackTrace, dict(fallback))
+    return [
+        *state.get("fallback_events", []),
+        cast("FallbackTrace", dict(fallback)),
     ]
 
 
@@ -611,7 +617,7 @@ async def run_graph_async(
         },
     ):
         result = await app.ainvoke(initial_state)
-    final_output = cast(dict, result["final_output"])
+    final_output = cast("dict", result["final_output"])
     logger.info(
         "Completed graph run %s example=%s decision=%s latency_ms=%.2f",
         runtime.run_id,

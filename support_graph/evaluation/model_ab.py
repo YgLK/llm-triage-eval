@@ -20,16 +20,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from support_graph.evaluation.hosted import run_hosted_evaluation
 from support_graph.logging_utils import get_logger
-from support_graph.types import DatasetSplitLike, DomainLike
+
+if TYPE_CHECKING:
+    from support_graph.types import DatasetSplitLike, DomainLike
 
 __all__ = [
     "CompatibilityGateResult",
-    "run_compatibility_gate_async",
     "fallback_count_for_result",
+    "run_compatibility_gate_async",
     "runtime_error_count_for_result",
 ]
 

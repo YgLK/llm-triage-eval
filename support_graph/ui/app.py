@@ -19,7 +19,6 @@ from support_graph.ui.loaders import (
 )
 from support_graph.ui.routers import api, pages
 
-
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 

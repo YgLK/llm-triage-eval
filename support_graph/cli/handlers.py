@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
-import argparse
 import math
 import sys
 import tempfile
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from langsmith.run_helpers import trace, tracing_context
 from langsmith.utils import LangSmithError
 
+from support_graph.artifacts import build_standalone_run_id
 from support_graph.cli.formatting import (
-    format_experiment_output,
-    format_eval_output,
     format_baseline_output,
+    format_eval_output,
+    format_experiment_output,
     format_review_failures_output,
     format_run_output,
     format_trace_show_output,
 )
-from support_graph.cli.parser import CliHandlers, build_parser as build_cli_parser
+from support_graph.cli.parser import CliHandlers
+from support_graph.cli.parser import build_parser as build_cli_parser
 from support_graph.cli.utils import (
+    eval_run_is_complete,
     format_duration,
     index_missing_lines,
     index_unavailable_lines,
@@ -34,21 +36,27 @@ from support_graph.cli.utils import (
     run_async_boundary,
     run_output_dir,
     shorten,
-    eval_run_is_complete,
 )
-from support_graph.artifacts import build_standalone_run_id
 from support_graph.config.runtime import ConfigValidationError, RuntimeConfig
 from support_graph.config.settings import Settings
 from support_graph.data.chunks import build_chunks, write_chunks_jsonl
 from support_graph.data.documents import load_documents
-from support_graph.data.eval_subsets import build_subset, write_subset_jsonl
-from support_graph.data.eval_subsets import load_subset_jsonl
+from support_graph.data.eval_subsets import (
+    build_subset,
+    load_subset_jsonl,
+    write_subset_jsonl,
+)
 from support_graph.data.kubernetes import fetch_kubernetes_docs
-from support_graph.evaluation.experiment import run_smoke10_experiment_async
+from support_graph.evaluation.baselines import (
+    export_baseline,
+    find_promoted_baseline,
+    promote_baseline,
+)
 from support_graph.evaluation.benchmark import (
     benchmark_embeddings,
     load_benchmark_chunk_records,
 )
+from support_graph.evaluation.datasets import dataset_name, dataset_sha256
 from support_graph.evaluation.eval_examples import (
     build_chunk_index,
     load_examples,
@@ -59,20 +67,15 @@ from support_graph.evaluation.evaluate import (
     build_eval_config,
     load_eval_examples,
 )
+from support_graph.evaluation.experiment import run_smoke10_experiment_async
+from support_graph.evaluation.hosted import run_hosted_evaluation
+from support_graph.evaluation.langsmith_gateway import build_langsmith_gateway
+from support_graph.evaluation.metadata import read_git_state
+from support_graph.evaluation.model_ab import run_compatibility_gate_async
+from support_graph.evaluation.policy import load_policy
 from support_graph.evaluation.variance import (
     run_variance_study_async,
 )
-from support_graph.evaluation.model_ab import run_compatibility_gate_async
-from support_graph.evaluation.baselines import (
-    export_baseline,
-    find_promoted_baseline,
-    promote_baseline,
-)
-from support_graph.evaluation.langsmith_gateway import build_langsmith_gateway
-from support_graph.evaluation.hosted import run_hosted_evaluation
-from support_graph.evaluation.metadata import read_git_state
-from support_graph.evaluation.datasets import dataset_name, dataset_sha256
-from support_graph.evaluation.policy import load_policy
 from support_graph.logging_utils import configure_logging, get_logger
 from support_graph.retrieval.index import (
     build_embeddings,
@@ -82,10 +85,14 @@ from support_graph.retrieval.index import (
 )
 from support_graph.runtime.graph import run_graph_async
 from support_graph.runtime.observability import build_langsmith_client
-from support_graph.runtime.schemas import GraphStreamEvent
 from support_graph.runtime.traces import load_trace_events, summarize_trace_events
-from support_graph.types import DomainLike
 
+if TYPE_CHECKING:
+    import argparse
+
+    from support_graph.evaluation.policy import RegressionPolicy
+    from support_graph.runtime.schemas import GraphStreamEvent
+    from support_graph.types import DomainLike
 
 logger = get_logger(__name__)
 
@@ -568,7 +575,7 @@ def _benchmark_embeddings(args: argparse.Namespace) -> int:
         args.batch_size,
     )
     result = cast(
-        dict,
+        "dict",
         run_async_boundary(
             benchmark_embeddings(
                 embedding_model=config.embedding_model,
@@ -652,23 +659,25 @@ def _run_example(args: argparse.Namespace) -> int:
             and getattr(run_config, "langsmith_project", None)
         ):
             client = build_langsmith_client(run_config)
-            with tracing_context(
-                project_name=run_config.langsmith_project,
-                client=client,
-                enabled=True,
-            ):
-                with trace(
+            with (
+                tracing_context(
+                    project_name=run_config.langsmith_project,
+                    client=client,
+                    enabled=True,
+                ),
+                trace(
                     "support-graph-run",
                     run_type="chain",
                     inputs={"example_id": str(example["example_id"])},
                     project_name=run_config.langsmith_project,
                     client=client,
                     run_id=run_id,
-                ) as root_run:
-                    result_payload = cast(dict, run_async_boundary(graph_call))
+                ) as root_run,
+            ):
+                result_payload = cast("dict", run_async_boundary(graph_call))
             langsmith_url = root_run.get_url()
         else:
-            result_payload = cast(dict, run_async_boundary(graph_call))
+            result_payload = cast("dict", run_async_boundary(graph_call))
         trace_summary = dict(result_payload.get("trace_summary", {}))
         trace_summary.pop("trace_path", None)
         result_payload = {**result_payload, "trace_summary": trace_summary}
@@ -745,7 +754,9 @@ def _eval_split(args: argparse.Namespace) -> int:
     return {"passed": 0, "regressed": 1, "invalid": 2}[result.gate.status]
 
 
-def _baseline_policy(settings: Settings, domain: str, subset: str = "smoke"):
+def _baseline_policy(
+    settings: Settings, domain: str, subset: str = "smoke"
+) -> RegressionPolicy:
     return load_policy(
         settings.paths.project_root / "data/eval_policies" / domain / f"{subset}.toml"
     )
@@ -815,7 +826,7 @@ def _experiment_smoke10(args: argparse.Namespace) -> int:
     gateway = build_langsmith_gateway(settings.runtime)
 
     result = cast(
-        dict,
+        "dict",
         run_async_boundary(
             run_smoke10_experiment_async(
                 settings=settings,
@@ -931,8 +942,9 @@ def _trace_show(args: argparse.Namespace) -> int:
 
 def _serve_ui(args: argparse.Namespace) -> int:
     """CLI handler for the 'ui' command."""
-    from support_graph.ui import create_app, build_loader
     import uvicorn
+
+    from support_graph.ui import build_loader, create_app
 
     settings = _load_settings(args)
     uvicorn.run(

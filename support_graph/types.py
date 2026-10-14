@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 from typing import (
+    TYPE_CHECKING,
     Any,
-    Iterable,
     Literal,
     NotRequired,
     Protocol,
@@ -13,6 +13,9 @@ from typing import (
     TypeAlias,
     TypedDict,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class ChoiceStrEnum(StrEnum):

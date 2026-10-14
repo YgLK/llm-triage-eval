@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from support_graph.data._utils import normalize_domains
-from support_graph.types import ChunkRecord, Document
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from support_graph.types import ChunkRecord, Document
 
 __all__ = [
     "build_chunks",

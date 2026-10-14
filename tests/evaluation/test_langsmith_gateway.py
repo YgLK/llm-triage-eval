@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock
 from uuid import UUID
 
-from langsmith import Client
-
 from support_graph.evaluation.contracts import DatasetRef, FeedbackValue
 from support_graph.evaluation.langsmith_gateway import SdkLangSmithGateway
+
+if TYPE_CHECKING:
+    from langsmith import Client
 
 
 class FakeSdkClient:
@@ -82,7 +83,7 @@ def test_gateway_normalizes_evaluation_rows(monkeypatch) -> None:
         "support_graph.evaluation.langsmith_gateway.aevaluate",
         fake_aevaluate,
     )
-    gateway = SdkLangSmithGateway(cast(Client, sdk))
+    gateway = SdkLangSmithGateway(cast("Client", sdk))
 
     snapshot = asyncio.run(
         gateway.evaluate(
@@ -107,7 +108,7 @@ def test_gateway_lists_experiments_without_async_generator_mismatch(
     monkeypatch,
 ) -> None:
     sdk = FakeSdkClient()
-    gateway = SdkLangSmithGateway(cast(Client, sdk))
+    gateway = SdkLangSmithGateway(cast("Client", sdk))
 
     monkeypatch.setattr(
         sdk,
@@ -128,7 +129,7 @@ def test_gateway_lists_experiments_without_async_generator_mismatch(
 
 def test_gateway_does_not_recreate_existing_dataset_examples(monkeypatch) -> None:
     sdk = FakeSdkClient()
-    gateway = SdkLangSmithGateway(cast(Client, sdk))
+    gateway = SdkLangSmithGateway(cast("Client", sdk))
     example_id = UUID("00000000-0000-0000-0000-000000000004")
     create_calls: list[dict[str, object]] = []
 

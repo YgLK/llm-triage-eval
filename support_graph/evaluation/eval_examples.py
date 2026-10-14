@@ -14,26 +14,30 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from support_graph.data.eval_subsets import load_subset_jsonl, write_subset_jsonl
-from support_graph.types import RequiredPoint
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from support_graph.types import RequiredPoint
 
 __all__ = [
     "VALID_ANSWER_TYPES",
+    "ChunkIndex",
+    "Provenance",
     "ValidationIssue",
     "ValidationReport",
-    "ChunkIndex",
-    "build_chunk_index",
-    "load_examples",
-    "write_examples",
-    "validate_examples",
-    "answer_type_distribution",
     "alias_group_phrases",
     "alias_tokens_in_text",
-    "span_text_for_example",
+    "answer_type_distribution",
+    "build_chunk_index",
+    "load_examples",
     "promote_examples",
-    "Provenance",
+    "span_text_for_example",
+    "validate_examples",
+    "write_examples",
 ]
 
 

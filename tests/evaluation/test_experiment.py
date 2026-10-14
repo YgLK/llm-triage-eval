@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -113,7 +113,7 @@ def test_variant_run_uses_tagged_hosted_experiment(monkeypatch, make_runtime_con
             domain="kubernetes",
             split="validation",
             subset_name="smoke",
-            started_at=datetime(2026, 7, 16, tzinfo=timezone.utc),
+            started_at=datetime(2026, 7, 16, tzinfo=UTC),
             base_config=make_runtime_config(
                 postgres_dsn="dsn",
                 chat_model="chat",
@@ -149,7 +149,7 @@ def test_write_experiment_summary_creates_markdown_note(
     make_settings,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
-    started = datetime(2026, 3, 18, 15, 0, tzinfo=timezone.utc)
+    started = datetime(2026, 3, 18, 15, 0, tzinfo=UTC)
     control = _result(
         "control", doc=0.6, span=0.2, citation=0.2, e2e=0.2, latency_ms=1000
     )
