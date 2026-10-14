@@ -111,3 +111,31 @@ uv run grounded-support-rag --config-file support_graph.kubernetes.toml trace-sh
 ```
 
 For command dispatch and handler responsibilities, see `docs/CLI_HANDLERS.md`.
+
+## Development checks
+
+Install the locked dev tools and Git hook (replaces an existing pre-commit shim):
+
+```bash
+uv sync --locked --dev
+uv run --locked prek install -f
+```
+
+Run repository checks before handing off a change:
+
+```bash
+make check
+uv run --locked pytest
+```
+
+`prek` reads `.pre-commit-config.yaml`. Hooks check file hygiene, YAML/TOML,
+large added files, private keys, Ruff lint/format, lockfile freshness, and
+whole-project types. Hygiene and Ruff hooks may edit files; review changes and
+rerun. Keep the Ruff hook revision aligned with `uv.lock`. Tests skip live
+integration checks unless `--run-integration` is passed.
+
+Tool settings live in `ruff.toml` and `ty.toml` (both tools use TOML, not YAML).
+Ruff checks basic correctness, imports, common bug patterns, modern Python syntax,
+and unused suppressions. ty uses its default type checks plus errors for unused
+ignore comments and redundant casts. Both infer the Python version from
+`project.requires-python` in `pyproject.toml`.
