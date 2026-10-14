@@ -2,7 +2,7 @@ SHELL := /bin/zsh
 
 CONFIG_FILE ?= support_graph.toml
 SECRETS_FILE ?= .env
-DOMAIN ?= dmv
+DOMAIN ?= kubernetes
 SUBSET ?= smoke
 MAX_CONCURRENCY ?= 1
 NOTES ?=
