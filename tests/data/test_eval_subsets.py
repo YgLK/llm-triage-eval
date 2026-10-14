@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from support_graph.data.eval_subsets import (
     build_subset,
     load_subset_jsonl,
@@ -34,10 +36,11 @@ def test_build_subset_is_deterministic() -> None:
 
 
 def test_kubernetes_smoke10_uses_existing_chunk_spans() -> None:
+    chunks_path = REPO_ROOT / "data/derived/chunks/kubernetes.jsonl"
+    if not chunks_path.exists():
+        pytest.skip("needs generated chunks: run `grounded-support-rag build-chunks`")
     subset = load_subset_jsonl(REPO_ROOT / "data/eval_subsets/kubernetes/smoke.jsonl")
-    chunk_records = load_subset_jsonl(
-        REPO_ROOT / "data/derived/chunks/kubernetes.jsonl"
-    )
+    chunk_records = load_subset_jsonl(chunks_path)
     chunk_doc_ids = {record["doc_id"] for record in chunk_records}
     chunk_span_ids = {
         span_id for record in chunk_records for span_id in record.get("span_ids", [])
