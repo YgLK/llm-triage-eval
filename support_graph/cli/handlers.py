@@ -333,35 +333,34 @@ def load_example_record(
 
 def _log_graph_event(event: GraphStreamEvent) -> None:
     """Log a graph execution event to the console with structured formatting."""
-    kind = str(event.get("kind") or "")
-    run_id = str(event.get("run_id") or "unknown-run")
-    example_id = str(event.get("example_id") or "unknown-example")
-    match kind:
+    run_id = event["run_id"] or "unknown-run"
+    example_id = event["example_id"] or "unknown-example"
+    match event["kind"]:
         case "query_ready":
             logger.info(
                 "Run %s prepared query for %s: %s",
                 run_id,
                 example_id,
-                shorten(str(event.get("query") or ""), limit=96),
+                shorten(event["query"] or "", limit=96),
             )
         case "query_refined":
             logger.info(
                 "Run %s refined query for %s: %s",
                 run_id,
                 example_id,
-                shorten(str(event.get("refined_query") or ""), limit=96),
+                shorten(event["refined_query"] or "", limit=96),
             )
         case "retrieval_complete":
             logger.info(
                 "Run %s retrieval attempt %s for %s returned %s ranked / %s expanded chunks",
                 run_id,
-                int(event.get("retrieval_attempts") or 0),
+                event["retrieval_attempts"],
                 example_id,
-                len(event.get("retrieval_ranked_chunks") or []),
-                len(event.get("retrieved_chunks") or []),
+                len(event["retrieval_ranked_chunks"]),
+                len(event["retrieved_chunks"]),
             )
         case "evidence_graded":
-            grade = event.get("evidence_grade") or {}
+            grade = event["evidence_grade"]
             logger.info(
                 "Run %s evidence verdict for %s: %s",
                 run_id,
@@ -369,11 +368,11 @@ def _log_graph_event(event: GraphStreamEvent) -> None:
                 grade.get("verdict", "unknown"),
             )
         case "fallback":
-            fallback = event.get("fallback") or {}
+            fallback = event["fallback"]
             logger.warning(
                 "Run %s fallback in %s for %s: %s: %s",
                 run_id,
-                fallback.get("node") or event.get("node") or "unknown-node",
+                fallback.get("node") or event["node"] or "unknown-node",
                 example_id,
                 fallback.get("exception_type", "UnknownError"),
                 fallback.get("error", "unknown fallback"),
@@ -383,16 +382,16 @@ def _log_graph_event(event: GraphStreamEvent) -> None:
                 "Run %s completed for %s with decision=%s citations=%s",
                 run_id,
                 example_id,
-                event.get("decision"),
-                len(event.get("citations") or []),
+                event["decision"],
+                len(event["citations"]),
             )
         case "error":
             logger.error(
                 "Run %s failed for %s: %s: %s",
                 run_id,
                 example_id,
-                event.get("exception_type", "UnknownError"),
-                event.get("error", "unknown error"),
+                event["exception_type"],
+                event["error"],
             )
 
 

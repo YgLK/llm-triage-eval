@@ -37,10 +37,17 @@ from support_graph.runtime.nodes import (
 )
 from support_graph.runtime.observability import graph_run_context
 from support_graph.runtime.schemas import (
+    ErrorEvent,
+    EvidenceGradedEvent,
+    FallbackEvent,
     FallbackTrace,
     GraphEventSink,
     GraphState,
     GraphStreamEvent,
+    QueryReadyEvent,
+    QueryRefinedEvent,
+    ResponseCompletedEvent,
+    RetrievalCompleteEvent,
     Runtime,
     RuntimeResources,
     fallback_metadata,
@@ -222,7 +229,7 @@ async def _emit_fallback_event(
 ) -> None:
     if not fallback_events:
         return
-    event: GraphStreamEvent = {
+    event: FallbackEvent = {
         "kind": "fallback",
         "node": node_name,
         "run_id": runtime.run_id,
@@ -298,7 +305,7 @@ def _build_graph_app(runtime: Runtime, *, run_started: float) -> Any:
                 "latency_ms": _latency_ms(started),
             },
         )
-        query_ready_event: GraphStreamEvent = {
+        query_ready_event: QueryReadyEvent = {
             "kind": "query_ready",
             "node": "prepare_query",
             "run_id": runtime.run_id,
@@ -337,7 +344,7 @@ def _build_graph_app(runtime: Runtime, *, run_started: float) -> Any:
                 "latency_ms": _latency_ms(started),
             },
         )
-        retrieval_event: GraphStreamEvent = {
+        retrieval_event: RetrievalCompleteEvent = {
             "kind": "retrieval_complete",
             "node": "retrieve_docs",
             "run_id": runtime.run_id,
@@ -367,7 +374,7 @@ def _build_graph_app(runtime: Runtime, *, run_started: float) -> Any:
         if fallback_events is not None:
             event["fallback"] = fallback_events[-1]
         await _trace(runtime, "grade_evidence", event)
-        evidence_event: GraphStreamEvent = {
+        evidence_event: EvidenceGradedEvent = {
             "kind": "evidence_graded",
             "node": "grade_evidence",
             "run_id": runtime.run_id,
@@ -398,7 +405,7 @@ def _build_graph_app(runtime: Runtime, *, run_started: float) -> Any:
                 "latency_ms": _latency_ms(started),
             },
         )
-        refined_event: GraphStreamEvent = {
+        refined_event: QueryRefinedEvent = {
             "kind": "query_refined",
             "node": "refine_query",
             "run_id": runtime.run_id,
@@ -492,7 +499,7 @@ def _build_graph_app(runtime: Runtime, *, run_started: float) -> Any:
                 "latency_ms": _latency_ms(started),
             },
         )
-        completed_event: GraphStreamEvent = {
+        completed_event: ResponseCompletedEvent = {
             "kind": "response_completed",
             "node": "finalize",
             "run_id": runtime.run_id,
@@ -650,9 +657,10 @@ async def astream_graph_events(
                 _stream_responses=True,
             )
         except Exception as exc:
-            error_event: GraphStreamEvent = {
+            error_event: ErrorEvent = {
                 "kind": "error",
                 "node": "run_graph_async",
+                "run_id": run_id,
                 "example_id": example.get("example_id"),
                 "error": str(exc),
                 "exception_type": type(exc).__name__,
