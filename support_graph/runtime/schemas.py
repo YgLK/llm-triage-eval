@@ -68,28 +68,76 @@ class FallbackTrace(TypedDict, total=False):
     error: str
 
 
-class GraphStreamEvent(TypedDict, total=False):
-    kind: GraphStreamEventKind
+class _GraphEventBase(TypedDict):
     node: str
     run_id: str
     example_id: str | None
+
+
+class QueryReadyEvent(_GraphEventBase):
+    kind: Literal["query_ready"]
     query: str
-    refined_query: str
     query_context: dict[str, Any]
+
+
+class QueryRefinedEvent(_GraphEventBase):
+    kind: Literal["query_refined"]
+    refined_query: str
+
+
+class RetrievalCompleteEvent(_GraphEventBase):
+    kind: Literal["retrieval_complete"]
     retrieval_attempts: int
     retrieval_ranked_chunks: list[dict]
     retrieved_chunks: list[dict]
+
+
+class EvidenceGradedEvent(_GraphEventBase):
+    kind: Literal["evidence_graded"]
     evidence_grade: dict
+
+
+class ResponseStartedEvent(_GraphEventBase):
+    kind: Literal["response_started"]
+    decision: Decision | None
+
+
+class ResponseDeltaEvent(_GraphEventBase):
+    kind: Literal["response_delta"]
+    delta: str
+
+
+class ResponseCompletedEvent(_GraphEventBase):
+    kind: Literal["response_completed"]
     decision: Decision | None
     response_text: str | None
-    delta: str
     citations: list[dict]
     confidence_label: str | None
     trace_summary: dict
+
+
+class FallbackEvent(_GraphEventBase):
+    kind: Literal["fallback"]
     fallback: FallbackTrace
+
+
+class ErrorEvent(_GraphEventBase):
+    kind: Literal["error"]
     error: str
     exception_type: str
 
+
+GraphStreamEvent = (
+    QueryReadyEvent
+    | QueryRefinedEvent
+    | RetrievalCompleteEvent
+    | EvidenceGradedEvent
+    | ResponseStartedEvent
+    | ResponseDeltaEvent
+    | ResponseCompletedEvent
+    | FallbackEvent
+    | ErrorEvent
+)
 
 GraphEventSink = Callable[[GraphStreamEvent], Awaitable[None] | None]
 
@@ -183,13 +231,22 @@ def strip_internal_fields(payload: dict[str, Any]) -> dict[str, Any]:
 __all__ = [
     "Decision",
     "Intent",
+    "ErrorEvent",
     "EvidenceGradeModel",
+    "EvidenceGradedEvent",
     "EvidenceVerdict",
+    "FallbackEvent",
     "FallbackResponseModel",
     "FallbackTrace",
     "GraphEventSink",
     "GraphStreamEvent",
     "GraphStreamEventKind",
+    "QueryReadyEvent",
+    "QueryRefinedEvent",
+    "ResponseCompletedEvent",
+    "ResponseDeltaEvent",
+    "ResponseStartedEvent",
+    "RetrievalCompleteEvent",
     "GraphState",
     "FallbackConfidence",
     "ResponseConfidence",
