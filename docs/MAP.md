@@ -28,7 +28,7 @@ the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces
 Subcommands registered in `support_graph/cli/parser.py` (`build_parser`);
 handlers live in `support_graph/cli/handlers.py`.
 
-- `fetch-kubernetes-docs` -> `_fetch_kubernetes_docs`: snapshot Kubernetes docs into `raw/kubernetes/`
+- `fetch-kubernetes-docs` -> `_fetch_kubernetes_docs`: snapshot Kubernetes docs into raw/kubernetes/ (gitignored)
 - `build-chunks` -> `_build_chunks`: build section-aware chunks
 - `build-subsets` -> `_build_subsets`: build deterministic eval subsets
 - `benchmark-embeddings` -> `_benchmark_embeddings`: benchmark local embedding throughput
