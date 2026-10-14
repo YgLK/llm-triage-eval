@@ -137,6 +137,7 @@ integration checks unless `--run-integration` is passed.
 
 Tool settings live in `ruff.toml` and `ty.toml` (both tools use TOML, not YAML).
 Ruff checks basic correctness, imports, common bug patterns, modern Python syntax,
-and unused suppressions. ty uses its default type checks plus errors for unused
-ignore comments and redundant casts. Both infer the Python version from
+and unused suppressions. ty uses its default type checks plus errors for blanket
+and unused ignore comments, missing generic type arguments, and unsound returns.
+Both infer the Python version from
 `project.requires-python` in `pyproject.toml`.

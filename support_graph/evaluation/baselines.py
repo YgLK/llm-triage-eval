@@ -170,7 +170,7 @@ def _marker_matches_experiment(
     marker: Mapping[str, Any],
     experiment: ExperimentSnapshot,
 ) -> bool:
-    return (
+    return bool(
         marker.get("schema_version") == "1"
         and marker.get("experiment_id") == experiment.id
         and marker.get("dataset_name") == experiment.dataset.name

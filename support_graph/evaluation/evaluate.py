@@ -137,15 +137,16 @@ MANUAL_REVIEW_COLUMNS = [
 
 
 def _normalize_text(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    tokens: list[str] = re.findall(r"[a-z0-9]+", text.lower())
+    return tokens
 
 
 def _lcs_length(left: list[str], right: list[str]) -> int:
     if not left or not right:
         return 0
-    previous = [0] * (len(right) + 1)
+    previous: list[int] = [0] * (len(right) + 1)
     for left_token in left:
-        current = [0]
+        current: list[int] = [0]
         for index, right_token in enumerate(right, start=1):
             if left_token == right_token:
                 current.append(previous[index - 1] + 1)
@@ -673,15 +674,16 @@ def _load_or_build_examples(
 
 
 def _eval_subset_path(settings: Any, domain: DomainLike, subset: EvalSubset) -> Path:
+    project_root = Path(settings.paths.project_root)
     domain_path = (
-        settings.paths.project_root
+        project_root
         / "data/eval_subsets"
         / str(parse_domain(domain))
         / f"{subset}.jsonl"
     )
     if domain_path.exists():
         return domain_path
-    legacy_path = settings.paths.project_root / "data/eval_subsets" / f"{subset}.jsonl"
+    legacy_path = project_root / "data/eval_subsets" / f"{subset}.jsonl"
     if legacy_path.exists():
         return legacy_path
     return domain_path
@@ -734,16 +736,21 @@ def _prediction_retrieval_ranked_chunks(
     prediction: dict[str, Any],
 ) -> list[NormalizedRetrievalHit]:
     if "retrieval_ranked_chunks" in prediction:
-        return prediction["retrieval_ranked_chunks"]
-    return prediction.get("retrieved_chunks", [])
+        ranked: list[NormalizedRetrievalHit] = prediction["retrieval_ranked_chunks"]
+        return ranked
+    retrieved_fallback: list[NormalizedRetrievalHit] = prediction.get(
+        "retrieved_chunks", []
+    )
+    return retrieved_fallback
 
 
 def _prediction_retrieved_chunks(
     prediction: dict[str, Any],
 ) -> list[NormalizedRetrievalHit]:
-    return prediction.get(
+    retrieved: list[NormalizedRetrievalHit] = prediction.get(
         "retrieved_chunks", _prediction_retrieval_ranked_chunks(prediction)
     )
+    return retrieved
 
 
 def prediction_record(

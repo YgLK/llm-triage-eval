@@ -21,5 +21,5 @@ def normalize_domains(
         values = [part.strip() for part in domains.split(",")]
     else:
         values = [str(domain).strip() for domain in domains]
-    normalized = {parse_domain(value) for value in values if value}
+    normalized: set[Domain] = {parse_domain(value) for value in values if value}
     return normalized or None

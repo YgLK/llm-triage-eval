@@ -37,7 +37,7 @@ def _looks_like_repo_path(token: str) -> bool:
 def _strip_suffix(token: str) -> str:
     match = _PATH_LIKE.match(token)
     assert match is not None
-    return match.group("path")
+    return str(match.group("path"))
 
 
 def _cli_subcommand_names() -> set[str]:

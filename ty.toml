@@ -1,4 +1,5 @@
 [rules]
+blanket-ignore-comment = "error"
 unused-ignore-comment = "error"
 dynamic-function-decorator-return = "error"
 missing-type-argument = "error"
