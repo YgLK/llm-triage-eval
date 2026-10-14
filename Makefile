@@ -9,7 +9,10 @@ NOTES ?=
 UI_HOST ?= 127.0.0.1
 UI_PORT ?= 8008
 
-.PHONY: postgres-up ui eval-smoke
+.PHONY: check postgres-up ui eval-smoke
+
+check:
+	uv run --locked prek run --all-files
 
 postgres-up:
 	docker compose up -d postgres
