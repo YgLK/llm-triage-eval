@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal, cast
-
 import tomllib
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, cast
 
 from support_graph.evaluation.contracts import (
     ExampleResult,
@@ -14,6 +12,9 @@ from support_graph.evaluation.contracts import (
     GateResult,
     MetricDelta,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +141,7 @@ def _metric_policy(key: str, raw: object) -> MetricPolicy:
 
     return MetricPolicy(
         key=key,
-        direction=cast(Literal["higher", "lower"], direction),
+        direction=cast("Literal['higher', 'lower']", direction),
         required=_boolean(raw.get("required", False), f"metric {key} required"),
         max_absolute_regression=absolute,
         max_relative_regression=relative,
@@ -295,7 +296,7 @@ def _string(value: object, label: str) -> str:
 def _string_tuple(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise ValueError(f"{label} must be an array of strings")
-    return tuple(cast(list[str], value))
+    return tuple(cast("list[str]", value))
 
 
 def _integer(value: object, label: str) -> int:

@@ -8,7 +8,6 @@ from support_graph.ui.loaders import (
     build_loader,
 )
 
-
 __all__ = [
     "ArtifactNotFoundError",
     "InvalidArtifactError",

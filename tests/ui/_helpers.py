@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from support_graph.artifacts import (
     build_trace_file,
@@ -13,6 +13,8 @@ from support_graph.artifacts import (
 )
 from support_graph.runtime.traces import write_trace_event
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
 RUN_ID = "20260318-143000-kubernetes-smoke"
 SECOND_RUN_ID = "20260317-090000-medicaid-frozen_experiment"

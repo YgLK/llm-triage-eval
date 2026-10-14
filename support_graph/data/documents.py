@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from support_graph.data._utils import normalize_domains
 from support_graph.data.kubernetes import load_kubernetes_documents
 from support_graph.types import Document, Domain, DomainLike
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
 
 __all__ = ["load_documents"]
 

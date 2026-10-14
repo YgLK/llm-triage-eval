@@ -6,13 +6,10 @@ import argparse
 import csv
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.config.settings import Settings
 from support_graph.evaluation.evaluate import (
     doc_recall_at_k,
@@ -43,6 +40,12 @@ from support_graph.types import (
     parse_domain,
     parse_eval_subset,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from pathlib import Path
+
+    from support_graph.config.runtime import RuntimeConfig
 
 MODE_ORDER = ("dense_only", "keyword_only", "hybrid_no_rerank", "hybrid_rerank")
 METRIC_KEYS = (

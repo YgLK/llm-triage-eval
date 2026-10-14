@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from support_graph.cli import handlers as cli
 from support_graph.runtime.traces import write_trace_event
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_review_failures_cli_prints_counts_filtered_examples_and_artifacts(

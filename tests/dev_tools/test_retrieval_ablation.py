@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from tests._fixtures import _example, _hit
 from dev_tools.retrieval_ablation import retrieval_ablation
 from support_graph.config.runtime import RuntimeConfig
+from tests._fixtures import _example, _hit
 
 
 def test_ablation_metric_aggregation_handles_rag_and_missing_fields() -> None:

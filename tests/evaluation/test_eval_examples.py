@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,6 +17,9 @@ from support_graph.evaluation.eval_examples import (
     validate_examples,
     write_examples,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _chunk_records() -> list[dict]:

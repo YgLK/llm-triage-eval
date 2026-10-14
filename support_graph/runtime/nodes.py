@@ -7,26 +7,30 @@ import inspect
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
-from langchain_community.retrievers import BM25Retriever
 from pydantic import BaseModel
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.logging_utils import get_logger
 from support_graph.providers import (
     build_chat_model as build_provider_chat_model,
+)
+from support_graph.providers import (
     chat_provider as resolved_chat_provider,
+)
+from support_graph.providers import (
     embedding_provider as resolved_embedding_provider,
 )
 from support_graph.retrieval.index import load_chunk_records
 from support_graph.retrieval.retrieve import (
     build_keyword_retriever,
     build_legacy_query,
-    build_query as build_retrieval_query,
     build_query_context,
     get_vectorstore,
     retrieve_chunks,
+)
+from support_graph.retrieval.retrieve import (
+    build_query as build_retrieval_query,
 )
 from support_graph.runtime.llm_policy import LLMCallTimeoutError, ainvoke_with_retry
 from support_graph.runtime.observability import build_observability
@@ -46,10 +50,15 @@ from support_graph.runtime.schemas import (
     attach_fallback_metadata,
 )
 from support_graph.runtime.traces import write_trace_event
-from support_graph.types import (
-    QueryContext,
-    RetrieverLike,
-)
+
+if TYPE_CHECKING:
+    from langchain_community.retrievers import BM25Retriever
+
+    from support_graph.config.runtime import RuntimeConfig
+    from support_graph.types import (
+        QueryContext,
+        RetrieverLike,
+    )
 
 __all__ = [
     "_build_evidence_chunks",
@@ -436,7 +445,7 @@ def _query_mode(state: GraphState) -> QueryMode:
     mode = state.get("experiment_options", {}).get("query_mode", "structured")
     match mode:
         case "legacy_transcript" | "latest_user_only" | "structured":
-            return cast(QueryMode, mode)
+            return cast("QueryMode", mode)
     raise ValueError(f"Unknown query_mode: {mode}")
 
 
@@ -490,7 +499,7 @@ def _numeric_section_id(section_id: Any) -> int | None:
     return None
 
 
-def expand_neighbor_sections(
+def expand_neighbor_sections(  # noqa: C901 - section-window walk is inherently branchy
     chunks: list[dict],
     chunk_records_by_doc: dict[str, list[dict]],
     *,
@@ -706,7 +715,7 @@ def prepare_query(*, state: GraphState, runtime: Runtime) -> tuple[str, dict[str
     """
     del runtime
     query_example = _query_example_from_state(state)
-    query_context = cast(dict[str, Any], build_query_context(query_example))
+    query_context = cast("dict[str, Any]", build_query_context(query_example))
     mode = _query_mode(state)
     match mode:
         case "legacy_transcript":
@@ -743,7 +752,7 @@ async def retrieve_docs(*, state: GraphState, runtime: Runtime) -> list[dict[str
         retrieve_chunks,
         example=_query_example_from_state(state),
         vectorstore=runtime.vectorstore,
-        keyword_retriever=cast(RetrieverLike | None, runtime.keyword_retriever),
+        keyword_retriever=cast("RetrieverLike | None", runtime.keyword_retriever),
         config=runtime.config,
         top_k=runtime.config.retrieval_top_k,
         candidate_k=int(
@@ -753,14 +762,14 @@ async def retrieve_docs(*, state: GraphState, runtime: Runtime) -> list[dict[str
             )
         ),
         query=query,
-        query_context=cast(QueryContext | None, state.get("query_context")),
+        query_context=cast("QueryContext | None", state.get("query_context")),
         rerank=_experiment_bool(
             state,
             "retrieval_rerank",
             bool(runtime.config.retrieval_rerank),
         ),
     )
-    return cast(list[dict[str, Any]], hits)
+    return cast("list[dict[str, Any]]", hits)
 
 
 async def grade_evidence(*, state: GraphState, runtime: Runtime) -> dict:

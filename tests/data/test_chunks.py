@@ -1,5 +1,5 @@
-from tests._fixtures import _document, _span
 from support_graph.data.chunks import build_chunks
+from tests._fixtures import _document, _span
 
 
 def test_build_chunks_is_deterministic_and_unique() -> None:

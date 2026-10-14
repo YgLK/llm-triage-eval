@@ -3,15 +3,18 @@ from __future__ import annotations
 import asyncio
 import csv
 import json
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast, get_type_hints
+from typing import TYPE_CHECKING, cast, get_type_hints
 
-from tests._fixtures import _citation, _dialogue_turn, _example, _hit
-from support_graph.evaluation import evaluate
 from support_graph.data.eval_subsets import write_subset_jsonl
+from support_graph.evaluation import evaluate
 from support_graph.runtime.traces import write_trace_event
-from support_graph.types import Example, RequiredPoint
+from tests._fixtures import _citation, _dialogue_turn, _example, _hit
+
+if TYPE_CHECKING:
+    from support_graph.types import Example, RequiredPoint
 
 
 def test_evaluate_examples_writes_required_artifacts_and_uses_ranked_vs_expanded_lists(
@@ -23,7 +26,7 @@ def test_evaluate_examples_writes_required_artifacts_and_uses_ranked_vs_expanded
         project_root=tmp_path,
         overrides={"prompt_version": "v-test"},
     )
-    now = datetime(2026, 3, 18, 14, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 18, 14, 30, tzinfo=UTC)
 
     examples = [
         _example(
@@ -237,7 +240,7 @@ def test_manual_review_csv_includes_follow_up_predictions_and_answer_failures(
     make_settings,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
-    now = datetime(2026, 3, 18, 14, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 18, 14, 30, tzinfo=UTC)
 
     examples = [
         _example(
@@ -412,7 +415,7 @@ def test_evaluate_examples_logs_progress_and_artifact_writes(
     make_settings,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
-    now = datetime(2026, 3, 18, 14, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 18, 14, 30, tzinfo=UTC)
     logged: list[str] = []
 
     monkeypatch.setattr(
@@ -951,7 +954,7 @@ def test_metric_invariants_stay_in_unit_interval() -> None:
                     "scheduler find a suitable node",
                 ]
             ],
-            "The scheduler couldn’t find a node that satisfies the pod requirements.",
+            "The scheduler couldn\u2019t find a node that satisfies the pod requirements.",
         ),
     ]
 
@@ -1231,10 +1234,10 @@ def test_rag_triad_judge_disabled_returns_none() -> None:
 
 
 def test_rag_triad_judge_enabled_overrides_deterministic_metrics() -> None:
+    @dataclass
     class FakeResult:
-        def __init__(self, score: float, reason: str):
-            self.score = score
-            self.reason = reason
+        score: float
+        reason: str
 
     class FakeInner:
         async def faithfulness(self, context, answer):
@@ -1302,7 +1305,7 @@ def test_evaluate_kubernetes_smoke_emits_rag_triad_buckets_and_review_columns(
     and a manual review CSV with the new RAG review columns.
     """
     settings = make_settings(project_root=tmp_path, enabled_domains=("kubernetes",))
-    now = datetime(2026, 6, 28, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 6, 28, 12, 0, tzinfo=UTC)
 
     examples = [
         _example(
@@ -1803,7 +1806,7 @@ def _kube_smoke_run(
     run_graph_func,
 ) -> dict:
     settings = make_settings(project_root=tmp_path, enabled_domains=("kubernetes",))
-    now = datetime(2026, 6, 28, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 6, 28, 12, 0, tzinfo=UTC)
     return asyncio.run(
         evaluate.evaluate_examples_async(
             examples,
@@ -1875,7 +1878,7 @@ def _load_smoke_examples() -> list[Example]:
 
     repo_root = Path(__file__).resolve().parent.parent.parent
     path = repo_root / "data/eval_subsets/kubernetes/smoke.jsonl"
-    return cast(list[Example], load_subset_jsonl(path))
+    return cast("list[Example]", load_subset_jsonl(path))
 
 
 def test_smoke_pods_what_is_a_pod_span_not_right_source_wrong_section(
@@ -2433,3 +2436,32 @@ def test_smoke_deployments_wrong_retrieval_still_retrieval_miss(
     dep_pred = result["predictions"][0]
     assert dep_pred["metrics"]["hit_at_k"] == 0.0
     assert dep_pred["failure_label"] == "retrieval_miss"
+
+
+def test_summary_recommendation_keeps_when_success_rate_missing() -> None:
+    metrics = {
+        "retrieval": {"answer": {}},
+        "generation": {"answer": {"end_to_end_success_rate": None}},
+        "counts": {"examples": 1},
+        "latency_ms": {"average": 0.0},
+    }
+    lines = evaluate._summary_lines(
+        "run-keep",
+        "kubernetes validation / flow",
+        metrics,
+        {},
+        None,
+        Path("outputs/evals/runs/run-keep"),
+    )
+    assert "- keep" in lines
+
+    metrics["generation"]["answer"]["end_to_end_success_rate"] = 0.0
+    lines = evaluate._summary_lines(
+        "run-zero",
+        "kubernetes validation / flow",
+        metrics,
+        {},
+        None,
+        Path("outputs/evals/runs/run-zero"),
+    )
+    assert "- investigate" in lines

@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 def write_trace_event(path: str | Path, event: dict) -> Path:
     trace_path = Path(path)
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         **event,
     }
     with trace_path.open("a", encoding="utf-8") as handle:
@@ -32,7 +35,7 @@ def load_trace_events(path: str | Path) -> list[dict]:
     return events
 
 
-def summarize_trace_events(
+def summarize_trace_events(  # noqa: C901 - branchy per-node summary aggregation
     events: Iterable[dict],
     *,
     trace_path: str | Path | None = None,

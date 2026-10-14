@@ -4,9 +4,8 @@ import asyncio
 import hashlib
 import zipfile
 from dataclasses import replace
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -23,6 +22,9 @@ from support_graph.evaluation.contracts import (
     FeedbackValue,
 )
 from support_graph.evaluation.policy import MetricPolicy, RegressionPolicy
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_find_promoted_baseline_selects_latest_eligible_marker() -> None:
@@ -152,7 +154,7 @@ def test_verify_baseline_export_rejects_checksum_mismatch(tmp_path: Path) -> Non
 
 def test_promote_baseline_is_idempotent(tmp_path: Path) -> None:
     gateway = FakeGateway(experiments=(snapshot("exp-1"),))
-    promoted_at = datetime(2026, 7, 16, 10, tzinfo=timezone.utc)
+    promoted_at = datetime(2026, 7, 16, 10, tzinfo=UTC)
 
     first = asyncio.run(
         promote_baseline(

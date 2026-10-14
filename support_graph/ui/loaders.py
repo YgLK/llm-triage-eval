@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from collections.abc import Sequence
-from pathlib import Path
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 import markdown as markdown_lib
 from pydantic import BaseModel, ValidationError
@@ -51,6 +49,9 @@ from support_graph.ui.models import (
     TraceIndexEntry,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -89,7 +90,7 @@ class WorkbenchArtifactLoader:
     - Encapsulates the on-disk artifact contract logic
     """
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.paths = settings.paths
         self.project_root = self.paths.project_root

@@ -146,7 +146,7 @@ class SettingsFile(_FrozenModel):
     )
 
     @classmethod
-    def from_toml(cls, path: str | Path) -> "SettingsFile":
+    def from_toml(cls, path: str | Path) -> SettingsFile:
         return cls.model_validate(read_settings_toml(Path(path)))
 
 
@@ -182,7 +182,7 @@ class Settings:
         cls,
         config_path: str | Path | None = None,
         secrets_path: str | Path | None = None,
-    ) -> "Settings":
+    ) -> Settings:
         project_root = _repo_root()
         resolved_config_path = _resolve_path(
             config_path,

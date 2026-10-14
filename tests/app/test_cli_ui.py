@@ -17,8 +17,9 @@ def test_ui_cli_serves_workbench_with_local_defaults(
     )
     monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None, raising=False)
 
-    import support_graph.ui as ui
     import uvicorn
+
+    import support_graph.ui as ui
 
     monkeypatch.setattr(
         ui, "build_loader", lambda settings=None: "fake-loader", raising=False

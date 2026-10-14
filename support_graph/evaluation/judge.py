@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.language_models import BaseChatModel
 
 from support_graph.providers import build_chat_model
-from support_graph.config.runtime import RuntimeConfig
+
+if TYPE_CHECKING:
+    from langchain_core.language_models import BaseChatModel
+
+    from support_graph.config.runtime import RuntimeConfig
 
 
 @dataclass(frozen=True)
@@ -21,7 +25,7 @@ class JudgeResult:
 class RAGJudge:
     """Judge for evaluating RAG outputs using an LLM."""
 
-    def __init__(self, chat_model: BaseChatModel):
+    def __init__(self, chat_model: BaseChatModel) -> None:
         self.chat_model = chat_model
 
     @classmethod

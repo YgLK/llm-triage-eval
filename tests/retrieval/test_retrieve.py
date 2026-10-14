@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from tests._fixtures import _hit, _query_context
 from support_graph.retrieval import retrieve
+from tests._fixtures import _hit, _query_context
 
 
 def test_build_query_context_includes_latest_user_need_agent_question_and_two_carry_forward_turns() -> (

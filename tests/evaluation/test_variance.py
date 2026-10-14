@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
+from support_graph.evaluation.contracts import (
+    DatasetRef,
+    ExampleResult,
+    ExperimentSnapshot,
+    FeedbackValue,
+)
 from support_graph.evaluation.variance import (
     RunMetrics,
     bootstrap_mean_ci,
@@ -14,12 +20,6 @@ from support_graph.evaluation.variance import (
     retrieval_determinism_check,
     retrieval_signature,
     run_variance_study_async,
-)
-from support_graph.evaluation.contracts import (
-    DatasetRef,
-    ExampleResult,
-    ExperimentSnapshot,
-    FeedbackValue,
 )
 
 
@@ -65,7 +65,7 @@ def test_variance_study_tags_each_hosted_repetition(monkeypatch, make_settings) 
             examples=[{"example_id": "ex-1"}],
             config=SimpleNamespace(),
             repeat=2,
-            now=datetime(2026, 7, 16, tzinfo=timezone.utc),
+            now=datetime(2026, 7, 16, tzinfo=UTC),
             gateway=object(),
             policy=object(),
             corpus_manifest_path=settings.dataset.root / "manifest.json",

@@ -21,7 +21,6 @@ from support_graph.ui.models import (
     TargetMode,
 )
 
-
 router = APIRouter(prefix="/api")
 
 

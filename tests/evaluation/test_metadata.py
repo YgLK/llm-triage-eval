@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from support_graph.evaluation.contracts import DatasetRef
 from support_graph.evaluation.metadata import (
@@ -36,7 +36,7 @@ def test_build_experiment_metadata_captures_reproducibility_contract(
         judge_provider="openrouter",
         judge_model="openai/gpt-4.1-mini",
         git_state=GitState(sha="deadbeef", dirty=False),
-        started_at=datetime(2026, 7, 16, tzinfo=timezone.utc),
+        started_at=datetime(2026, 7, 16, tzinfo=UTC),
         example_count=10,
     )
 

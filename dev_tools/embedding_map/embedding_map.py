@@ -9,10 +9,11 @@ import html
 import json
 import math
 import textwrap
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import psycopg
@@ -120,21 +121,23 @@ def fetch_pgvector_records(
         order by e.cmetadata->>'chunk_id'
     """
     records: list[EmbeddingRecord] = []
-    with psycopg.connect(
-        psycopg_connection_string(postgres_dsn),
-        connect_timeout=5,
-    ) as conn:
-        with conn.cursor() as cur:
-            cur.execute(query, (collection_name,))
-            for embedding, text, metadata in cur.fetchall():
-                record = parse_pgvector_row(
-                    {"embedding": embedding, "text": text, "metadata": metadata}
-                )
-                if doc_prefixes and not any(
-                    record.doc_id.startswith(prefix) for prefix in doc_prefixes
-                ):
-                    continue
-                records.append(record)
+    with (
+        psycopg.connect(
+            psycopg_connection_string(postgres_dsn),
+            connect_timeout=5,
+        ) as conn,
+        conn.cursor() as cur,
+    ):
+        cur.execute(query, (collection_name,))
+        for embedding, text, metadata in cur.fetchall():
+            record = parse_pgvector_row(
+                {"embedding": embedding, "text": text, "metadata": metadata}
+            )
+            if doc_prefixes and not any(
+                record.doc_id.startswith(prefix) for prefix in doc_prefixes
+            ):
+                continue
+            records.append(record)
     return _sample_evenly(records, sample_size)
 
 
@@ -260,7 +263,7 @@ def load_projection_csv(path: Path) -> list[ProjectionPoint]:
 
 def _cosine_distance(left: np.ndarray, right: np.ndarray) -> float:
     denom = float(np.linalg.norm(left) * np.linalg.norm(right))
-    if denom == 0.0:
+    if not denom:
         return 1.0
     return 1.0 - float(np.dot(left, right) / denom)
 
@@ -476,7 +479,7 @@ def write_plot_html(
     fig = go.Figure()
     sorted_groups = sorted(groups.items())
     palette = _distinct_colors(len(sorted_groups))
-    for color, (group, group_records) in zip(palette, sorted_groups):
+    for color, (group, group_records) in zip(palette, sorted_groups, strict=True):
         fig.add_trace(
             go.Scatter(
                 x=[point_by_chunk[record.chunk_id].x for record in group_records],

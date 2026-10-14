@@ -6,12 +6,11 @@ import tempfile
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from support_graph.config.runtime import RuntimeConfig
 from support_graph.evaluation.contracts import (
     ExperimentSnapshot,
     GateResult,
@@ -29,6 +28,9 @@ from support_graph.evaluation.evaluate import (
 from support_graph.evaluation.metadata import GitState, build_experiment_metadata
 from support_graph.evaluation.policy import RegressionPolicy, compare_experiments
 from support_graph.runtime.graph import resolve_runtime_resources_async, run_graph_async
+
+if TYPE_CHECKING:
+    from support_graph.config.runtime import RuntimeConfig
 
 
 def build_hosted_target(
@@ -65,9 +67,7 @@ def feedback_from_record(record: dict[str, Any]) -> list[dict[str, Any]]:
     """Convert a prediction record to LangSmith feedback entries."""
     feedback: list[dict[str, Any]] = []
     for key, value in sorted(record["metrics"].items()):
-        if isinstance(value, bool):
-            feedback.append({"key": key, "score": float(value)})
-        elif isinstance(value, int | float):
+        if isinstance(value, bool | int | float):
             feedback.append({"key": key, "score": float(value)})
     feedback.extend(
         [
@@ -188,7 +188,7 @@ async def run_hosted_evaluation(
         judge_provider=None,
         judge_model=None,
         git_state=git_state,
-        started_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
         example_count=len(examples),
     )
     if experiment_metadata:
@@ -228,7 +228,7 @@ async def run_hosted_evaluation(
 
     completed_metadata = {
         **metadata,
-        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "completed_at": datetime.now(UTC).isoformat(),
         "example_count": len(experiment.results),
         "status": "invalid" if candidate_reasons else "completed",
     }

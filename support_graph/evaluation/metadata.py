@@ -5,13 +5,16 @@ from __future__ import annotations
 import hashlib
 import subprocess
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
-from support_graph.config.runtime import RuntimeConfig
-from support_graph.evaluation.contracts import DatasetRef
 from support_graph.providers import chat_provider, embedding_provider
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from support_graph.config.runtime import RuntimeConfig
+    from support_graph.evaluation.contracts import DatasetRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +98,7 @@ def build_experiment_metadata(
         "evaluator_versions": dict(evaluator_versions),
         "judge_provider": judge_provider,
         "judge_model": judge_model,
-        "started_at": started_at.astimezone(timezone.utc).isoformat(),
+        "started_at": started_at.astimezone(UTC).isoformat(),
         "completed_at": None,
         "example_count": example_count,
         "status": "running",
