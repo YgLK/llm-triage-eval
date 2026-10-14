@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from support_graph.runtime import graph
 from support_graph.runtime import nodes as runtime_nodes
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 def test_run_graph_emits_ranked_and_expanded_chunk_lists(
     monkeypatch,
     tmp_path: Path,
-    runtime_example: dict,
+    runtime_example: dict[str, Any],
     make_runtime_config,
 ) -> None:
     call_log: list[str] = []
@@ -245,7 +245,7 @@ def test_expand_neighbor_sections_ignores_title_anchors_dedupes_and_caps_at_eigh
 def test_run_graph_retries_once_before_resolving(
     monkeypatch,
     tmp_path: Path,
-    runtime_example: dict,
+    runtime_example: dict[str, Any],
     make_runtime_config,
 ) -> None:
     call_log: list[str] = []
@@ -339,7 +339,7 @@ def test_run_graph_retries_once_before_resolving(
 def test_run_graph_logs_and_traces_llm_fallbacks(
     monkeypatch,
     tmp_path: Path,
-    runtime_example: dict,
+    runtime_example: dict[str, Any],
     make_runtime_config,
 ) -> None:
     class BrokenChatModel:
@@ -412,7 +412,7 @@ def test_run_graph_logs_and_traces_llm_fallbacks(
 def test_astream_graph_events_emits_milestones_and_response_deltas(
     monkeypatch,
     tmp_path: Path,
-    runtime_example: dict,
+    runtime_example: dict[str, Any],
     make_runtime_config,
 ) -> None:
     content_chunk_id = "kubernetes::doc::sec::2::sub::0"
@@ -523,7 +523,7 @@ def test_astream_graph_events_emits_milestones_and_response_deltas(
 def test_astream_graph_events_error_event_carries_run_id(
     monkeypatch,
     tmp_path: Path,
-    runtime_example: dict,
+    runtime_example: dict[str, Any],
     make_runtime_config,
 ) -> None:
     def broken_retrieve_docs(*args: object, **kwargs: object) -> None:

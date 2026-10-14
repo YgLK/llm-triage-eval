@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from support_graph.config.settings import Settings
 
 
-def _format_next_steps_guidance(result: dict) -> list[str]:
+def _format_next_steps_guidance(result: dict[str, Any]) -> list[str]:
     """Generate user guidance on what to do next based on the run decision."""
     decision = result.get("decision")
     match decision:
@@ -35,7 +35,7 @@ def _format_next_steps_guidance(result: dict) -> list[str]:
 
 
 def format_run_output(
-    result: dict,
+    result: dict[str, Any],
     settings: Settings,
     *,
     verbose: bool = False,
@@ -86,7 +86,7 @@ def format_run_output(
     return template.render(template_context).splitlines()
 
 
-def format_eval_output(result: dict, settings: Settings) -> list[str]:
+def format_eval_output(result: dict[str, Any], settings: Settings) -> list[str]:
     """Format evaluation results into a CLI-friendly text summary.
 
     - Renders a Jinja2 template for consistent output.
@@ -207,7 +207,7 @@ def format_baseline_output(
     ).splitlines()
 
 
-def format_experiment_output(result: dict, settings: Settings) -> list[str]:
+def format_experiment_output(result: dict[str, Any], settings: Settings) -> list[str]:
     """Format experiment results into a CLI-friendly text summary.
 
     - Renders a Jinja2 template for consistent output.
@@ -270,8 +270,8 @@ def format_review_failures_output(
     *,
     run_id: str,
     output_dir: Path,
-    failures: list[dict],
-    filtered: list[dict],
+    failures: list[dict[str, Any]],
+    filtered: list[dict[str, Any]],
     limit: int,
     settings: Settings,
 ) -> list[str]:
@@ -337,7 +337,7 @@ def format_trace_show_output(
     *,
     run_id: str,
     example_id: str,
-    trace_summary: dict,
+    trace_summary: dict[str, Any],
     settings: Settings,
 ) -> list[str]:
     """Format a trace summary into a CLI-friendly text view.

@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -104,7 +105,7 @@ def test_index_documents_converts_chunks_to_documents_and_forwards_to_vectorstor
     @dataclass
     class FakeDocument:
         page_content: str
-        metadata: dict
+        metadata: dict[str, Any]
 
     class FakeVectorStore:
         @classmethod

@@ -90,13 +90,13 @@ class QueryRefinedEvent(_GraphEventBase):
 class RetrievalCompleteEvent(_GraphEventBase):
     kind: Literal["retrieval_complete"]
     retrieval_attempts: int
-    retrieval_ranked_chunks: list[dict]
-    retrieved_chunks: list[dict]
+    retrieval_ranked_chunks: list[dict[str, Any]]
+    retrieved_chunks: list[dict[str, Any]]
 
 
 class EvidenceGradedEvent(_GraphEventBase):
     kind: Literal["evidence_graded"]
-    evidence_grade: dict
+    evidence_grade: dict[str, Any]
 
 
 class ResponseStartedEvent(_GraphEventBase):
@@ -113,9 +113,9 @@ class ResponseCompletedEvent(_GraphEventBase):
     kind: Literal["response_completed"]
     decision: Decision | None
     response_text: str | None
-    citations: list[dict]
+    citations: list[dict[str, Any]]
     confidence_label: str | None
-    trace_summary: dict
+    trace_summary: dict[str, Any]
 
 
 class FallbackEvent(_GraphEventBase):
@@ -145,10 +145,10 @@ GraphEventSink = Callable[[GraphStreamEvent], Awaitable[None] | None]
 
 
 class GraphState(TypedDict, total=False):
-    example: dict
+    example: dict[str, Any]
     example_id: str | None
     domain: str
-    conversation: list[dict]
+    conversation: list[dict[str, Any]]
     latest_user_turn_id: int | None
     latest_user_utterance: str | None
     query_context: dict[str, Any]
@@ -157,19 +157,19 @@ class GraphState(TypedDict, total=False):
     retrieval_ranked_chunks: list[dict[str, Any]]
     retrieved_chunks: list[dict[str, Any]]
     retrieval_attempts: int
-    evidence_grade: dict
+    evidence_grade: dict[str, Any]
     decision: Decision | None
     response_text: str | None
-    citations: list[dict]
+    citations: list[dict[str, Any]]
     confidence_label: str | None
     graph_path: list[str]
     final_query: str
     run_id: str
     max_attempts: int
     intent: Intent
-    response_payload: dict
-    final_output: dict
-    experiment_options: dict
+    response_payload: dict[str, Any]
+    final_output: dict[str, Any]
+    experiment_options: dict[str, Any]
     fallback_events: list[FallbackTrace]
     total_latency_ms: float
 
@@ -180,7 +180,7 @@ class Runtime:
     vectorstore: Any
     keyword_retriever: BM25Retriever | None
     chat_model: Any
-    chunk_records_by_doc: dict[str, list[dict]]
+    chunk_records_by_doc: dict[str, list[dict[str, Any]]]
     prompts: PromptSet
     trace_path: Path
     run_id: str
@@ -194,7 +194,7 @@ class RuntimeResources:
     vectorstore: Any
     keyword_retriever: BM25Retriever | None
     chat_model: Any
-    chunk_records_by_doc: dict[str, list[dict]]
+    chunk_records_by_doc: dict[str, list[dict[str, Any]]]
     prompts: PromptSet
 
 

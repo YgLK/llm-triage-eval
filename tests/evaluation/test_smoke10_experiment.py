@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _smoke10_examples() -> list[dict]:
-    examples: list[dict] = []
+def _smoke10_examples() -> list[dict[str, Any]]:
+    examples: list[dict[str, Any]] = []
     for index in range(10):
         examples.append(
             {
@@ -33,7 +33,9 @@ def _smoke10_examples() -> list[dict]:
     return examples
 
 
-def _run_graph_variant(*, example: dict, config: Any, **kwargs) -> dict:
+def _run_graph_variant(
+    *, example: dict[str, Any], config: Any, **kwargs
+) -> dict[str, Any]:
     gold_doc_id = example["gold_doc_ids"][0]
     gold_span_id = example["gold_span_ids"][0]
     variant = getattr(config, "experiment_variant", "control").replace("-frozen", "")
@@ -128,7 +130,7 @@ def test_smoke10_variants_are_tagged_hosted_experiments(
         lambda *args, **kwargs: (_smoke10_examples(), "smoke"),
         raising=False,
     )
-    calls: list[dict] = []
+    calls: list[dict[str, Any]] = []
 
     async def fake_hosted(**kwargs):
         calls.append(kwargs)

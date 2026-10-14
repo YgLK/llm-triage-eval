@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypeAlias
 
 from support_graph.cli.utils import (
     DOMAIN_CHOICES,
@@ -14,7 +15,7 @@ from support_graph.cli.utils import (
 from support_graph.types import DatasetSplit, EvalSubset
 
 CommandHandler = Callable[[argparse.Namespace], int]
-Subparsers = argparse._SubParsersAction
+Subparsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
 
 @dataclass(frozen=True)

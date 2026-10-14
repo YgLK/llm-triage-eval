@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 KUBERNETES_WEBSITE_REPO = "https://github.com/kubernetes/website.git"
 KUBERNETES_DOCS_SUBPATH = Path("content/en/docs")
 
-Runner = Callable[..., subprocess.CompletedProcess]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
 def _run_git(
@@ -26,7 +26,7 @@ def _run_git(
     *,
     cwd: Path,
     runner: Runner,
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return runner(
         ["git", *args],
         cwd=cwd,

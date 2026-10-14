@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from support_graph.evaluation import experiment
 from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
@@ -18,7 +19,7 @@ def _result(
     e2e: float,
     latency_ms: float,
     failures: dict[str, int] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     variant = next(item for item in experiment.VARIANTS if item["id"] == variant_id)
     return {
         "variant": variant,
@@ -89,7 +90,7 @@ def test_classify_variant_rejects_latency_without_material_gain() -> None:
 
 
 def test_variant_run_uses_tagged_hosted_experiment(monkeypatch, make_runtime_config):
-    calls: list[dict] = []
+    calls: list[dict[str, Any]] = []
     snapshot = ExperimentSnapshot(
         id="exp-variant",
         name="variant",
