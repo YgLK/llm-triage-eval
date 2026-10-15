@@ -91,6 +91,7 @@ def test_eval_cli_reports_hosted_success(monkeypatch, capsys, make_settings):
     assert "baseline: baseline-1" in output
     assert "doc_recall_at_3: 0.75" in output
     assert "https://smith.langchain.com/o/project/candidate-1" in output
+    assert "run: outputs/evals/runs/" in output
 
 
 def test_eval_cli_no_baseline_is_invalid(monkeypatch, capsys, make_settings):

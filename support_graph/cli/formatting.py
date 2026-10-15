@@ -114,6 +114,7 @@ def format_eval_output(result: dict[str, Any], settings: Settings) -> list[str]:
             langsmith_url=result.get("langsmith_url"),
             deltas=result.get("deltas", []),
             reasons=result.get("reasons", []),
+            run_dir=result.get("run_dir"),
         ).splitlines()
 
     retrieval = result.get("metrics", {}).get("retrieval", {}).get("answer", {})
