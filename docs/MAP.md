@@ -18,10 +18,24 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
 | Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
+| Hosted eval run artifacts & gate | `support_graph/evaluation/hosted.py` + `support_graph/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
 
 To inspect the flow artifacts on disk, run
 `uv run pytest tests/evaluation/test_flow.py --basetemp=outputs/tmp-flow` and open
 the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces/).
+
+## Quality gate workflow
+
+Change code or prompts, then run
+`uv run grounded-support-rag eval --domain kubernetes --subset smoke`.
+
+Exit codes: 0 = passed, 1 = regressed, 2 = invalid (execution/feedback errors or
+no/incompatible baseline — an infrastructure signal, not a quality verdict).
+Each run writes outputs/evals/runs/<run_id>/ (summary.md, failures.jsonl,
+traces/, gate verdict in manifest.json) and shows in the workbench
+(`make ui`). Policies live in `data/eval_policies/kubernetes`/*.toml. Promote a
+completed experiment to baseline with
+`uv run grounded-support-rag baseline-promote --experiment-id <id> --reason "..."`.
 
 ## CLI commands
 

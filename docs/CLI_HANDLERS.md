@@ -113,11 +113,11 @@ sequenceDiagram
 ### `eval`
 
 - For: run the evaluation harness over a split/subset.
-- Call path: `_eval_split` -> runtime config validation -> index preflight -> `evaluate_split_async` -> `format_eval_output`.
+- Call path: `_eval_split` -> hosted config validation -> `load_eval_examples` -> `run_hosted_evaluation` -> `write_eval_run` -> `format_eval_output`.
 - Reads: eval subset/examples, runtime config, pgvector index.
-- Writes: eval run artifacts under `outputs/evals/runs/<run-id>`.
-- Use when: measuring retrieval, generation, grounding, citations, and failure buckets.
-- Requirements: chat provider, embedding provider, Postgres/pgvector index.
+- Writes: eval run artifacts under `outputs/evals/runs/<run-id>` (manifest, metrics, predictions, traces, gate verdict).
+- Use when: measuring retrieval, generation, grounding, citations, and failure buckets against the promoted baseline.
+- Requirements: chat provider, embedding provider, Postgres/pgvector index, LangSmith.
 
 ### `experiment-smoke10`
 

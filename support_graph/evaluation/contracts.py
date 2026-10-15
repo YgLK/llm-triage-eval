@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 GateStatus = Literal["passed", "regressed", "invalid"]
 
@@ -69,6 +72,7 @@ class HostedEvaluation:
     experiment: ExperimentSnapshot
     aggregate_metrics: dict[str, float]
     gate: GateResult
+    output_dir: Path | None = None
 
 
 class LangSmithGateway(Protocol):

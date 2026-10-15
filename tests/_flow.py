@@ -8,10 +8,20 @@ policy, and trace-file writing without credentials, Postgres, or LLMs.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from support_graph.evaluation.contracts import (
+    DatasetRef,
+    ExampleResult,
+    ExperimentSnapshot,
+    FeedbackValue,
+)
 from support_graph.runtime import graph
 from support_graph.runtime import nodes as runtime_nodes
+from support_graph.runtime.prompts import resolve_prompt_set
+from support_graph.runtime.schemas import RuntimeResources
 from tests._fixtures import _dialogue_turn, _example, _hit
 
 if TYPE_CHECKING:
@@ -62,18 +72,35 @@ FLOW_EXAMPLES = [
         target_turn=_dialogue_turn(utterance=ANSWER_TEXT),
         gold_doc_ids=["pods-doc"],
         gold_span_ids=["2"],
+        expected_sources=["pods-doc"],
+        acceptable_sources=["deploy-doc"],
+        required_points=["deployable compute unit"],
+        forbidden_claims=[],
+        answer_type="definition",
     ),
     _example(
         CLARIFY_EXAMPLE_ID,
         latest_user_utterance="Why is my workload not ready?",
         target_turn=_dialogue_turn(utterance="Which Deployment is stuck?"),
         gold_doc_ids=["deploy-doc"],
+        gold_span_ids=["4"],
+        expected_sources=["deploy-doc"],
+        acceptable_sources=["pods-doc"],
+        required_points=["deployment ready"],
+        forbidden_claims=[],
+        answer_type="diagnosis",
     ),
     _example(
         ABSTAIN_EXAMPLE_ID,
         latest_user_utterance="How do I reset the cluster CA?",
         target_turn=_dialogue_turn(utterance="Rotate the cluster CA bundle."),
         gold_doc_ids=["pki-doc"],
+        gold_span_ids=["pki-1"],
+        expected_sources=["pki-doc"],
+        acceptable_sources=[],
+        required_points=["cluster ca rotation"],
+        forbidden_claims=[],
+        answer_type="abstain",
     ),
 ]
 
@@ -134,8 +161,11 @@ _SCRIPTS: dict[str, dict[str, Any]] = {
 }
 
 
+_ACTIVE_SCRIPTS: dict[str, dict[str, Any]] = _SCRIPTS
+
+
 def _script_for(state: GraphState) -> dict[str, Any]:
-    return _SCRIPTS[str(state.get("example_id"))]
+    return _ACTIVE_SCRIPTS[str(state.get("example_id"))]
 
 
 def _route_query(*, state: GraphState, runtime: Runtime) -> dict[str, Any]:
@@ -147,6 +177,9 @@ def _prepare_query(*, state: GraphState, runtime: Runtime) -> str:
 
 
 def _retrieve_docs(*, state: GraphState, runtime: Runtime) -> list[dict[str, Any]]:
+    retrieve_error = _script_for(state).get("retrieve_error")
+    if retrieve_error:
+        raise RuntimeError(str(retrieve_error))
     return [dict(hit) for hit in CORPUS_HITS]
 
 
@@ -172,7 +205,19 @@ def _forbidden(*args: object, **kwargs: object) -> None:
     raise AssertionError("scripted flow must not build provider or network resources")
 
 
-def install_scripted_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+def install_scripted_steps(
+    monkeypatch: pytest.MonkeyPatch,
+    overrides: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    if overrides:
+        monkeypatch.setattr(
+            _flow_module(),
+            "_ACTIVE_SCRIPTS",
+            {
+                example_id: {**script, **overrides.get(example_id, {})}
+                for example_id, script in _SCRIPTS.items()
+            },
+        )
     monkeypatch.setattr(graph, "route_query", _route_query)
     monkeypatch.setattr(graph, "prepare_query", _prepare_query)
     monkeypatch.setattr(graph, "retrieve_docs", _retrieve_docs)
@@ -182,3 +227,140 @@ def install_scripted_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph, "resolve_without_answer", _resolve_without_answer)
     monkeypatch.setattr(runtime_nodes, "get_vectorstore", _forbidden)
     monkeypatch.setattr(runtime_nodes, "build_chat_model", _forbidden)
+    # Hosted eval validates langsmith/* config; never let it build a client.
+    monkeypatch.setattr(runtime_nodes, "build_observability", lambda config: None)
+
+
+def _flow_module() -> Any:
+    import sys
+
+    return sys.modules[__name__]
+
+
+def install_offline_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip shared resource setup for the scripted hosted flow."""
+    from support_graph.evaluation import hosted
+
+    async def fake_resolve(config: Any, **kwargs: Any) -> RuntimeResources:
+        return RuntimeResources(
+            vectorstore=None,
+            keyword_retriever=None,
+            chat_model=None,
+            chunk_records_by_doc={},
+            prompts=resolve_prompt_set(config.prompt_version),
+        )
+
+    monkeypatch.setattr(hosted, "resolve_runtime_resources_async", fake_resolve)
+
+
+class ScriptedGateway:
+    """In-process LangSmithGateway: runs the target and evaluators like aevaluate."""
+
+    def __init__(self) -> None:
+        self.datasets: dict[str, DatasetRef] = {}
+        self.dataset_examples: dict[str, list[dict[str, Any]]] = {}
+        self.experiments: list[ExperimentSnapshot] = []
+
+    async def ping(self) -> None:
+        return None
+
+    async def get_dataset(self, name: str) -> DatasetRef | None:
+        return self.datasets.get(name)
+
+    async def create_dataset(self, **kwargs: Any) -> DatasetRef:
+        dataset = DatasetRef(
+            id=f"dataset-{len(self.datasets) + 1}",
+            name=kwargs["name"],
+            sha256=kwargs["metadata"]["dataset_sha256"],
+        )
+        self.datasets[dataset.name] = dataset
+        self.dataset_examples[dataset.name] = list(kwargs["examples"])
+        return dataset
+
+    async def upsert_dataset_examples(
+        self,
+        dataset: DatasetRef,
+        examples: list[dict[str, Any]],
+    ) -> None:
+        self.dataset_examples.setdefault(dataset.name, []).extend(examples)
+
+    async def evaluate(
+        self,
+        *,
+        target: Any,
+        dataset_name: str,
+        evaluators: list[Any],
+        metadata: dict[str, Any],
+        experiment_prefix: str,
+        max_concurrency: int,
+    ) -> ExperimentSnapshot:
+        results: list[ExampleResult] = []
+        for stored in self.dataset_examples[dataset_name]:
+            example_id = str(stored["metadata"]["example_id"])
+            run_id = f"{experiment_prefix}-{example_id}"
+            try:
+                outputs = await target(stored["inputs"])
+            except Exception as exc:
+                results.append(
+                    ExampleResult(
+                        example_id=example_id,
+                        run_id=run_id,
+                        inputs=stored["inputs"],
+                        reference_outputs=stored["outputs"],
+                        outputs={},
+                        feedback=(),
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+                )
+                continue
+            feedback: list[FeedbackValue] = []
+            run = SimpleNamespace(outputs=outputs)
+            example = SimpleNamespace(inputs=stored["inputs"])
+            for evaluator in evaluators:
+                for item in await evaluator(run, example):
+                    feedback.append(
+                        FeedbackValue(
+                            key=item["key"],
+                            score=item.get("score"),
+                            value=item.get("value"),
+                            error=item.get("error"),
+                        )
+                    )
+            results.append(
+                ExampleResult(
+                    example_id=example_id,
+                    run_id=run_id,
+                    inputs=stored["inputs"],
+                    reference_outputs=stored["outputs"],
+                    outputs=outputs,
+                    feedback=tuple(feedback),
+                )
+            )
+        experiment = ExperimentSnapshot(
+            id=f"experiment-{len(self.experiments) + 1}",
+            name=experiment_prefix,
+            dataset=self.datasets[dataset_name],
+            metadata=dict(metadata),
+            results=tuple(results),
+        )
+        self.experiments.append(experiment)
+        return experiment
+
+    async def read_experiment(self, experiment_id: str) -> ExperimentSnapshot:
+        return next(item for item in self.experiments if item.id == experiment_id)
+
+    async def list_experiments(self, dataset_id: str) -> tuple[ExperimentSnapshot, ...]:
+        return tuple(item for item in self.experiments if item.dataset.id == dataset_id)
+
+    async def update_experiment_metadata(
+        self, experiment_id: str, metadata: dict[str, Any]
+    ) -> ExperimentSnapshot:
+        experiment = await self.read_experiment(experiment_id)
+        updated = replace(experiment, metadata=dict(metadata))
+        self.experiments[self.experiments.index(experiment)] = updated
+        return updated
+
+    async def list_trace_records(
+        self, experiment_id: str
+    ) -> tuple[dict[str, Any], ...]:
+        return ()

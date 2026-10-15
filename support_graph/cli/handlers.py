@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 from langsmith.run_helpers import trace, tracing_context
 from langsmith.utils import LangSmithError
 
-from support_graph.artifacts import build_standalone_run_id
+from support_graph.artifacts import (
+    build_standalone_run_id,
+    eval_run_artifacts,
+    project_relative_path,
+)
 from support_graph.cli.formatting import (
     format_baseline_output,
     format_eval_output,
@@ -65,6 +69,7 @@ from support_graph.evaluation.eval_examples import (
 )
 from support_graph.evaluation.evaluate import (
     build_eval_config,
+    build_run_id,
     load_eval_examples,
 )
 from support_graph.evaluation.experiment import run_smoke10_experiment_async
@@ -716,6 +721,10 @@ def _eval_split(args: argparse.Namespace) -> int:
         )
         policy = _baseline_policy(settings, str(domain), str(args.subset))
         gateway = build_langsmith_gateway(settings.runtime)
+        artifacts = eval_run_artifacts(
+            settings.paths.project_root,
+            build_run_id(domain, str(args.subset)),
+        )
         result = run_async_boundary(
             run_hosted_evaluation(
                 gateway=gateway,
@@ -728,6 +737,9 @@ def _eval_split(args: argparse.Namespace) -> int:
                 corpus_manifest_path=settings.dataset.root / "manifest.json",
                 git_state=read_git_state(settings.paths.project_root),
                 max_concurrency=args.max_concurrency,
+                artifacts=artifacts,
+                project_root=settings.paths.project_root,
+                split=str(args.split),
             )
         )
     except (
@@ -746,6 +758,9 @@ def _eval_split(args: argparse.Namespace) -> int:
         "langsmith_url": result.experiment.url,
         "deltas": [asdict(delta) for delta in result.gate.deltas],
         "reasons": result.gate.reasons,
+        "run_dir": project_relative_path(
+            artifacts.output_dir, settings.paths.project_root
+        ),
     }
     print_lines(format_eval_output(payload, settings))
     return {"passed": 0, "regressed": 1, "invalid": 2}[result.gate.status]
