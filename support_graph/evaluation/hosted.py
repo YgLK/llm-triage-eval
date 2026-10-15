@@ -27,6 +27,7 @@ from support_graph.evaluation.datasets import publish_dataset
 from support_graph.evaluation.evaluate import (
     RAGTriadJudge,
     _runtime_error_record,
+    build_eval_run_manifest,
     failure_label,
     has_rag_eval_fields,
     prediction_metrics,
@@ -35,16 +36,6 @@ from support_graph.evaluation.evaluate import (
 )
 from support_graph.evaluation.metadata import GitState, build_experiment_metadata
 from support_graph.evaluation.policy import RegressionPolicy, compare_experiments
-from support_graph.providers import (
-    chat_provider as resolved_chat_provider,
-)
-from support_graph.providers import (
-    chat_provider_base_url,
-    embedding_provider_base_url,
-)
-from support_graph.providers import (
-    embedding_provider as resolved_embedding_provider,
-)
 from support_graph.runtime.graph import resolve_runtime_resources_async, run_graph_async
 from support_graph.runtime.traces import write_trace_event
 
@@ -415,65 +406,32 @@ def _local_run_manifest(
     gate: GateResult,
     experiment: ExperimentSnapshot,
 ) -> dict[str, Any]:
-    """Local run manifest mirroring evaluate.write_eval_run's hosted shape."""
-    return {
-        "run_id": run_id,
-        "created_at": datetime.now(UTC).isoformat(),
-        "dataset_root": str(corpus_manifest_path.parent),
-        "domains": [domain],
-        "split": split,
-        "eval_subset": subset,
-        "subset_label": f"{domain} {split} / {subset}",
-        "target_modes": sorted(
-            {example.get("target_mode", "answer") for example in examples}
-        ),
-        "provider": {
-            "type": str(resolved_chat_provider(config)),
-            "chat_base_url": chat_provider_base_url(config),
-            "embedding_type": str(resolved_embedding_provider(config)),
-            "embedding_base_url": embedding_provider_base_url(config)
-            if config.embedding_model
-            else None,
-            "chat_model": config.chat_model,
-            "embedding_model": config.embedding_model,
-        },
-        "chunking": {
-            "strategy": "section_with_deterministic_subchunks",
-            "max_tokens_per_chunk": 512,
-        },
-        "retrieval": {
-            "top_k": config.retrieval_top_k,
-            "candidate_k": config.retrieval_candidate_k,
-            "max_attempts": config.max_retrieval_attempts,
-            "use_history": True,
-            "content_only_reasoning": bool(config.content_only_reasoning),
-            "neighbor_expansion": bool(config.neighbor_expansion),
-        },
-        "graph": {
-            "enable_retry": config.llm_max_retries > 1,
-            "decision_policy_version": "v1",
-        },
-        "rag_eval": {
-            "enabled": any(has_rag_eval_fields(ex) for ex in examples),
-            "judge_enabled": bool(judge is not None and judge.enabled),
-            "answer_types": sorted(
-                {str(ex.get("answer_type")) for ex in examples if ex.get("answer_type")}
-            ),
-        },
-        "prompt_version": config.prompt_version,
-        "notes": notes or "LangSmith-hosted eval run.",
-        "gate": {
-            "status": gate.status,
-            "baseline_experiment_id": gate.baseline_experiment_id,
-            "candidate_experiment_id": gate.candidate_experiment_id,
-            "deltas": [asdict(delta) for delta in gate.deltas],
-            "reasons": list(gate.reasons),
-        },
-        "langsmith": {
-            "experiment_id": experiment.id,
-            "url": experiment.url,
-        },
+    """Local run manifest plus hosted gate and LangSmith experiment keys."""
+    manifest = build_eval_run_manifest(
+        run_id,
+        created_at=datetime.now(UTC),
+        dataset_root=str(corpus_manifest_path.parent),
+        domain=domain,
+        split=split,
+        subset=subset,
+        examples=examples,
+        config=config,
+        judge=judge,
+        notes=notes,
+    )
+    manifest["notes"] = notes or "LangSmith-hosted eval run."
+    manifest["gate"] = {
+        "status": gate.status,
+        "baseline_experiment_id": gate.baseline_experiment_id,
+        "candidate_experiment_id": gate.candidate_experiment_id,
+        "deltas": [asdict(delta) for delta in gate.deltas],
+        "reasons": list(gate.reasons),
     }
+    manifest["langsmith"] = {
+        "experiment_id": experiment.id,
+        "url": experiment.url,
+    }
+    return manifest
 
 
 def _source_example(example: Any) -> dict[str, Any]:

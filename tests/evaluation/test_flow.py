@@ -22,6 +22,7 @@ from tests._flow import (
     FLOW_EXAMPLES,
     POD_CHUNK_ID,
     ScriptedGateway,
+    hosted_config,
     install_offline_runtime,
     install_scripted_steps,
 )
@@ -40,25 +41,6 @@ PARTIAL_GRADE = {
     "reason": "Missing which part of the object is affected.",
     "missing_information": ["affected area"],
 }
-
-
-def _hosted_config(make_runtime_config, tmp_path: Path):
-    corpus_dir = tmp_path / "corpus"
-    corpus_dir.mkdir()
-    (corpus_dir / "manifest.json").write_text("{}\n", encoding="utf-8")
-    chunks = corpus_dir / "chunks.jsonl"
-    chunks.write_text("{}\n", encoding="utf-8")
-    return make_runtime_config(
-        postgres_dsn="postgresql://unused",
-        chat_model="chat-model",
-        embedding_model="embed-model",
-        openrouter_api_key="or-key",
-        langsmith_tracing_enabled=True,
-        langsmith_api_key="ls-key",
-        langsmith_project="support-graph",
-        chunk_artifact_path=chunks,
-        neighbor_expansion=False,
-    )
 
 
 def _run_flow_eval(
@@ -115,7 +97,7 @@ def test_eval_flow_passed_run_writes_artifacts_and_loads_in_workbench(
     install_scripted_steps(monkeypatch)
     install_offline_runtime(monkeypatch)
     settings = make_settings(project_root=tmp_path)
-    config = _hosted_config(make_runtime_config, tmp_path)
+    config = hosted_config(make_runtime_config, tmp_path)
     policy = _smoke_policy()
 
     baseline_hosted, _ = _run_flow_eval(
@@ -169,7 +151,7 @@ def test_eval_flow_regressed_gate_marks_worsened_example(
     install_scripted_steps(monkeypatch)
     install_offline_runtime(monkeypatch)
     settings = make_settings(project_root=tmp_path)
-    config = _hosted_config(make_runtime_config, tmp_path)
+    config = hosted_config(make_runtime_config, tmp_path)
     policy = _smoke_policy()
 
     baseline_hosted, _ = _run_flow_eval(
@@ -228,7 +210,7 @@ def test_eval_flow_invalid_gate_records_execution_error(
     )
     install_offline_runtime(monkeypatch)
     settings = make_settings(project_root=tmp_path)
-    config = _hosted_config(make_runtime_config, tmp_path)
+    config = hosted_config(make_runtime_config, tmp_path)
 
     hosted, output_dir = _run_flow_eval(
         settings, config, policy=_smoke_policy(), run_id="flow-invalid"
