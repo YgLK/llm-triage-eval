@@ -7,7 +7,7 @@ Disentangles two variance sources the single-run Smoke-10 baseline confounded:
 - **Generation non-determinism** — exposed by repeated runs on the same set;
   quantified by the std of a metric across runs.
 
-The harness reuses ``evaluate_examples_async`` for each run, asserts that
+The harness reuses ``run_hosted_evaluation`` for each run, asserts that
 retrieval metrics are identical across runs (a determinism check that
 invalidates the attribution if it fails), and produces a report with
 per-metric mean ± 95% CI across K runs plus an explicit sampling-noise-vs-

@@ -364,3 +364,23 @@ class ScriptedGateway:
         self, experiment_id: str
     ) -> tuple[dict[str, Any], ...]:
         return ()
+
+
+def hosted_config(make_runtime_config: Any, project_root: Any) -> Any:
+    """RuntimeConfig that passes hosted-eval validation without real providers."""
+    corpus_dir = project_root / "corpus"
+    corpus_dir.mkdir(exist_ok=True)
+    (corpus_dir / "manifest.json").write_text("{}\n", encoding="utf-8")
+    chunks = corpus_dir / "chunks.jsonl"
+    chunks.write_text("{}\n", encoding="utf-8")
+    return make_runtime_config(
+        postgres_dsn="postgresql://unused",
+        chat_model="chat-model",
+        embedding_model="embed-model",
+        openrouter_api_key="or-key",
+        langsmith_tracing_enabled=True,
+        langsmith_api_key="ls-key",
+        langsmith_project="support-graph",
+        chunk_artifact_path=chunks,
+        neighbor_expansion=False,
+    )
