@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import csv
-import inspect
 import json
 import math
 import re
@@ -18,8 +17,6 @@ from jinja2 import Environment, FileSystemLoader
 from sacrebleu.metrics import BLEU
 
 from support_graph.artifacts import (
-    build_trace_file,
-    eval_run_artifacts,
     project_relative_path,
     resolve_project_path,
 )
@@ -40,15 +37,12 @@ from support_graph.providers import (
 from support_graph.providers import (
     embedding_provider as resolved_embedding_provider,
 )
-from support_graph.runtime.graph import resolve_runtime_resources_async, run_graph_async
 from support_graph.runtime.traces import (
     load_trace_events,
     summarize_trace_events,
-    write_trace_event,
 )
 from support_graph.types import (
     Citation,
-    DatasetSplit,
     DatasetSplitLike,
     DomainLike,
     EvalSubset,
@@ -71,12 +65,11 @@ __all__ = [
     "RAGTriadJudge",
     "aggregate_metrics",
     "build_eval_config",
+    "build_eval_run_manifest",
     "build_run_id",
     "citation_coverage",
     "citations_map_to_retrieved",
     "doc_recall_at_k",
-    "evaluate_examples_async",
-    "evaluate_split_async",
     "exact_match",
     "failure_label",
     "forbidden_claims_hit",
@@ -1320,12 +1313,6 @@ def _summary_lines(
     return rendered.splitlines()
 
 
-async def _maybe_await_result(value: Any) -> Any:
-    if inspect.isawaitable(value):
-        return await value
-    return value
-
-
 def _runtime_error_record(
     example: Mapping[str, Any],
     exc: Exception,
@@ -1368,242 +1355,68 @@ def _runtime_error_record(
     )
 
 
-async def evaluate_examples_async(
-    examples: list[Example],
+def build_eval_run_manifest(
+    run_id: str,
     *,
-    settings: Any,
-    domain: DomainLike,
-    split: DatasetSplitLike,
-    subset_name: str,
-    limit: int | None = None,
-    notes: str | None = None,
-    run_graph_func: Any = run_graph_async,
-    now: datetime | None = None,
-    config: RuntimeConfig | None = None,
-    run_id_slug: str | None = None,
+    created_at: datetime,
+    dataset_root: str,
+    domain: str,
+    split: str,
+    subset: str,
     subset_label: str | None = None,
-    manifest_overrides: dict[str, Any] | None = None,
-    max_concurrency: int = 1,
+    examples: Sequence[Mapping[str, Any]],
+    config: RuntimeConfig,
     judge: RAGTriadJudge | None = None,
+    notes: str | None = None,
 ) -> dict[str, Any]:
-    resolved_domain = parse_domain(domain)
-    resolved_split = parse_dataset_split(split)
-    selected_examples = examples[:limit] if limit is not None else examples
-    if not selected_examples:
-        raise ValueError("No examples available for evaluation.")
-    if max_concurrency <= 0:
-        raise ValueError("max_concurrency must be positive.")
-
-    run_id = build_run_id(resolved_domain, subset_name, now=now, slug=run_id_slug)
-    artifacts = eval_run_artifacts(settings.paths.project_root, run_id)
-    artifacts.output_dir.mkdir(parents=True, exist_ok=True)
-    logger.info(
-        "Starting eval run %s domain=%s split=%s subset=%s examples=%s max_concurrency=%s",
-        run_id,
-        resolved_domain,
-        resolved_split,
-        subset_name,
-        len(selected_examples),
-        max_concurrency,
-    )
-    resolved_config = (
-        config if config is not None else build_eval_config(settings, resolved_domain)
-    )
-    shared_runtime_resources = None
-    if run_graph_func is run_graph_async:
-        logger.info("Resolving shared runtime resources for eval run %s", run_id)
-        shared_runtime_resources = await resolve_runtime_resources_async(
-            resolved_config
-        )
-    if shared_runtime_resources is not None:
-        logger.info("Shared runtime resources ready for eval run %s", run_id)
-    progress_lock = asyncio.Lock()
-    completed_count = 0
-
-    async def _log_prediction_progress(
-        example: Mapping[str, Any], record: dict[str, Any]
-    ) -> None:
-        nonlocal completed_count
-        async with progress_lock:
-            completed_count += 1
-            logger.info(
-                "Eval progress %s/%s example=%s target=%s decision=%s failure=%s",
-                completed_count,
-                len(selected_examples),
-                example.get("example_id"),
-                example.get("target_mode"),
-                record.get("decision"),
-                record.get("failure_label") or "none",
-            )
-
-    semaphore = asyncio.Semaphore(max_concurrency)
-
-    def trace_path_for_example(example: Mapping[str, Any]) -> Path:
-        example_id = str(example["example_id"])
-        return artifacts.trace_path(build_trace_file(example_id))
-
-    async def run_prediction(
-        example: Mapping[str, Any], *, trace_path: Path
-    ) -> dict[str, Any]:
-        call_kwargs = {
-            "example": example,
-            "config": resolved_config,
-            "run_id": run_id,
-            "trace_path": trace_path,
-            "max_attempts": resolved_config.max_retrieval_attempts,
-        }
-        if shared_runtime_resources is not None:
-            call_kwargs["_runtime_resources"] = shared_runtime_resources
-        async with semaphore:
-            prediction = await _maybe_await_result(run_graph_func(**call_kwargs))
-        trace_summary = dict(prediction["trace_summary"])
-        trace_summary["trace_path"] = project_relative_path(
-            trace_path,
-            settings.paths.project_root,
-        )
-        return {**prediction, "trace_summary": trace_summary}
-
-    async def evaluate_one(index: int, example: Example) -> tuple[int, dict[str, Any]]:
-        trace_path = trace_path_for_example(example)
-        relative_trace_path = project_relative_path(
-            trace_path, settings.paths.project_root
-        )
-        try:
-            prediction = await run_prediction(example, trace_path=trace_path)
-        except Exception as exc:
-            await asyncio.to_thread(
-                write_trace_event,
-                trace_path,
-                {
-                    "kind": "error",
-                    "node": "run_graph_async",
-                    "run_id": run_id,
-                    "example_id": example.get("example_id"),
-                    "exception_type": type(exc).__name__,
-                    "error": str(exc),
-                },
-            )
-            record = _runtime_error_record(
-                example,
-                exc,
-                trace_path=relative_trace_path,
-                retrieval_top_k=resolved_config.retrieval_top_k,
-            )
-            await _log_prediction_progress(example, record)
-            return (
-                index,
-                record,
-            )
-        metrics = prediction_metrics(
-            example,
-            prediction,
-            retrieval_top_k=resolved_config.retrieval_top_k,
-        )
-        if judge is not None and judge.enabled and has_rag_eval_fields(example):
-            judge_verdict = await judge.evaluate(
-                query=str(
-                    example.get("latest_user_utterance")
-                    or example.get("target_turn", {}).get("utterance", "")
-                ),
-                answer=str(prediction.get("response_text", "")),
-                context=_join_chunk_text(_prediction_retrieved_chunks(prediction)),
-                required_points=example.get("required_points", []),
-                forbidden_claims=example.get("forbidden_claims", []),
-            )
-            if judge_verdict is not None:
-                metrics = prediction_metrics(
-                    example,
-                    prediction,
-                    retrieval_top_k=resolved_config.retrieval_top_k,
-                    judge_verdict=judge_verdict,
-                )
-        record = prediction_record(
-            example,
-            prediction,
-            metrics,
-            failure_label=failure_label(example, prediction, metrics),
-        )
-        await _log_prediction_progress(example, record)
-        return (
-            index,
-            record,
-        )
-
-    completed = await asyncio.gather(
-        *[
-            evaluate_one(index, example)
-            for index, example in enumerate(selected_examples)
-        ]
-    )
-    ordered_predictions = [
-        record for _, record in sorted(completed, key=lambda item: item[0])
-    ]
-    resolved_subset_label = (
-        subset_label or f"{resolved_domain} {resolved_split} / {subset_name}"
-    )
-    manifest = {
+    """Build the eval-run manifest contract shared by local and hosted runs."""
+    return {
         "run_id": run_id,
-        "created_at": (now or datetime.now().astimezone()).isoformat(),
-        "dataset_root": str(settings.dataset.root),
-        "domains": [str(resolved_domain)],
-        "split": str(resolved_split),
-        "eval_subset": subset_name,
-        "subset_label": resolved_subset_label,
+        "created_at": created_at.isoformat(),
+        "dataset_root": dataset_root,
+        "domains": [domain],
+        "split": split,
+        "eval_subset": subset,
+        "subset_label": subset_label or f"{domain} {split} / {subset}",
         "target_modes": sorted(
-            {example.get("target_mode", "answer") for example in selected_examples}
+            {example.get("target_mode", "answer") for example in examples}
         ),
         "provider": {
-            "type": str(resolved_chat_provider(settings.runtime)),
-            "chat_base_url": chat_provider_base_url(settings.runtime),
-            "embedding_type": str(resolved_embedding_provider(settings.runtime)),
-            "embedding_base_url": embedding_provider_base_url(settings.runtime)
-            if settings.runtime.embedding_model
+            "type": str(resolved_chat_provider(config)),
+            "chat_base_url": chat_provider_base_url(config),
+            "embedding_type": str(resolved_embedding_provider(config)),
+            "embedding_base_url": embedding_provider_base_url(config)
+            if config.embedding_model
             else None,
-            "chat_model": settings.runtime.chat_model,
-            "embedding_model": settings.runtime.embedding_model,
+            "chat_model": config.chat_model,
+            "embedding_model": config.embedding_model,
         },
         "chunking": {
             "strategy": "section_with_deterministic_subchunks",
             "max_tokens_per_chunk": 512,
         },
         "retrieval": {
-            "top_k": resolved_config.retrieval_top_k,
-            "candidate_k": resolved_config.retrieval_candidate_k,
-            "max_attempts": resolved_config.max_retrieval_attempts,
+            "top_k": config.retrieval_top_k,
+            "candidate_k": config.retrieval_candidate_k,
+            "max_attempts": config.max_retrieval_attempts,
             "use_history": True,
-            "content_only_reasoning": bool(resolved_config.content_only_reasoning),
-            "neighbor_expansion": bool(resolved_config.neighbor_expansion),
+            "content_only_reasoning": bool(config.content_only_reasoning),
+            "neighbor_expansion": bool(config.neighbor_expansion),
         },
         "graph": {
-            "enable_retry": resolved_config.llm_max_retries > 1,
+            "enable_retry": config.llm_max_retries > 1,
             "decision_policy_version": "v1",
         },
         "rag_eval": {
-            "enabled": any(has_rag_eval_fields(ex) for ex in selected_examples),
+            "enabled": any(has_rag_eval_fields(ex) for ex in examples),
             "judge_enabled": bool(judge is not None and judge.enabled),
             "answer_types": sorted(
-                {
-                    str(ex.get("answer_type"))
-                    for ex in selected_examples
-                    if ex.get("answer_type")
-                }
+                {str(ex.get("answer_type")) for ex in examples if ex.get("answer_type")}
             ),
         },
-        "prompt_version": resolved_config.prompt_version,
+        "prompt_version": config.prompt_version,
         "notes": notes or "Phase 4 MVP eval harness run.",
     }
-    if manifest_overrides:
-        manifest.update(manifest_overrides)
-
-    return await write_eval_run(
-        artifacts,
-        records=ordered_predictions,
-        manifest=manifest,
-        subset_label=resolved_subset_label,
-        notes=notes,
-        retrieval_top_k=resolved_config.retrieval_top_k,
-        project_root=settings.paths.project_root,
-    )
 
 
 async def write_eval_run(
@@ -1720,38 +1533,3 @@ async def write_eval_run(
         "predictions": predictions,
         "failures": failures,
     }
-
-
-async def evaluate_split_async(
-    *,
-    settings: Any,
-    domain: DomainLike,
-    split: DatasetSplitLike = DatasetSplit.VALIDATION,
-    subset: EvalSubsetLike = EvalSubset.SMOKE,
-    limit: int | None = None,
-    notes: str | None = None,
-    run_graph_func: Any = run_graph_async,
-    now: datetime | None = None,
-    max_concurrency: int = 1,
-) -> dict[str, Any]:
-    resolved_domain = parse_domain(domain)
-    resolved_split = parse_dataset_split(split)
-    resolved_subset = parse_eval_subset(subset)
-    examples, subset_name = load_eval_examples(
-        settings,
-        resolved_domain,
-        resolved_split,
-        resolved_subset,
-    )
-    return await evaluate_examples_async(
-        examples,
-        settings=settings,
-        domain=resolved_domain,
-        split=resolved_split,
-        subset_name=subset_name,
-        limit=limit,
-        notes=notes,
-        run_graph_func=run_graph_func,
-        now=now,
-        max_concurrency=max_concurrency,
-    )

@@ -67,7 +67,7 @@ def fallback_count_for_result(result: dict[str, Any]) -> tuple[int, list[str]]:
 def runtime_error_count_for_result(result: dict[str, Any]) -> int:
     """Count predictions that have a runtime_error or a runtime_error failure label.
 
-    ``evaluate_examples_async`` records per-example runtime errors as
+    ``run_hosted_evaluation`` records per-example runtime errors as
     predictions with ``failure_label="runtime_error"`` and a ``runtime_error``
     dict, but with ``fallback_count=0``. A gate that only checks fallback count
     would mark an unusable model (bad slug, provider/API error, structured-

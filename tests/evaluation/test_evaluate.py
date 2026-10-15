@@ -2,19 +2,183 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import inspect
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
+from support_graph.artifacts import (
+    build_trace_file,
+    eval_run_artifacts,
+    project_relative_path,
+)
 from support_graph.data.eval_subsets import write_subset_jsonl
 from support_graph.evaluation import evaluate
+from support_graph.evaluation.hosted import run_hosted_evaluation
+from support_graph.evaluation.metadata import GitState
+from support_graph.evaluation.policy import MetricPolicy, RegressionPolicy
+from support_graph.runtime.graph import run_graph_async
 from support_graph.runtime.traces import write_trace_event
 from tests._fixtures import _citation, _dialogue_turn, _example, _hit
+from tests._flow import ScriptedGateway, hosted_config
 
 if TYPE_CHECKING:
     from support_graph.types import Example, RequiredPoint
+
+
+def _regression_policy() -> RegressionPolicy:
+    return RegressionPolicy(
+        schema_version=1,
+        metric_schema_version="1",
+        required_feedback=("doc_recall_at_3", "decision", "failure_label"),
+        metrics=(
+            MetricPolicy(
+                key="doc_recall_at_3",
+                direction="higher",
+                required=True,
+                max_absolute_regression=0.0,
+                max_relative_regression=None,
+                protect_examples=True,
+            ),
+        ),
+    )
+
+
+async def _collect_records(
+    examples: list[Example],
+    *,
+    artifacts,
+    project_root: Path,
+    run_graph_func,
+    retrieval_top_k: int,
+) -> list[dict[str, Any]]:
+    records = []
+    for example in examples:
+        trace_path = artifacts.trace_path(build_trace_file(str(example["example_id"])))
+        try:
+            prediction = run_graph_func(
+                example=example,
+                trace_path=trace_path,
+                run_id=artifacts.run_id,
+            )
+            if inspect.isawaitable(prediction):
+                prediction = await prediction
+        except Exception as exc:
+            write_trace_event(
+                trace_path,
+                {
+                    "kind": "error",
+                    "node": "run_graph_async",
+                    "run_id": artifacts.run_id,
+                    "example_id": str(example["example_id"]),
+                    "exception_type": type(exc).__name__,
+                    "error": str(exc),
+                },
+            )
+            record = evaluate._runtime_error_record(
+                example,
+                exc,
+                trace_path=project_relative_path(trace_path, project_root),
+                retrieval_top_k=retrieval_top_k,
+            )
+        else:
+            trace_summary = dict(prediction.get("trace_summary") or {})
+            trace_summary["trace_path"] = project_relative_path(
+                trace_path, project_root
+            )
+            prediction = {**prediction, "trace_summary": trace_summary}
+            metrics = evaluate.prediction_metrics(
+                example,
+                prediction,
+                retrieval_top_k=retrieval_top_k,
+            )
+            record = evaluate.prediction_record(
+                example,
+                prediction,
+                metrics,
+                failure_label=evaluate.failure_label(example, prediction, metrics),
+            )
+        records.append(record)
+    return records
+
+
+def _write_eval_run(
+    examples: list[Example],
+    *,
+    settings,
+    run_graph_func,
+    now: datetime | None = None,
+    notes: str | None = None,
+    subset_label: str = "kubernetes validation / smoke",
+) -> dict[str, Any]:
+    """Collect records through run_graph_func and persist them via write_eval_run."""
+    config = evaluate.build_eval_config(settings, "kubernetes")
+    run_id = evaluate.build_run_id("kubernetes", "smoke", now=now)
+    artifacts = eval_run_artifacts(settings.paths.project_root, run_id)
+    records = asyncio.run(
+        _collect_records(
+            examples,
+            artifacts=artifacts,
+            project_root=settings.paths.project_root,
+            run_graph_func=run_graph_func,
+            retrieval_top_k=config.retrieval_top_k,
+        )
+    )
+    manifest = evaluate.build_eval_run_manifest(
+        run_id,
+        created_at=now or datetime.now().astimezone(),
+        dataset_root=str(settings.dataset.root),
+        domain="kubernetes",
+        split="validation",
+        subset="smoke",
+        subset_label=subset_label,
+        examples=examples,
+        config=config,
+        notes=notes,
+    )
+    return asyncio.run(
+        evaluate.write_eval_run(
+            artifacts,
+            records=records,
+            manifest=manifest,
+            subset_label=subset_label,
+            notes=notes,
+            retrieval_top_k=config.retrieval_top_k,
+            project_root=settings.paths.project_root,
+        )
+    )
+
+
+async def _run_hosted_eval(
+    examples: list[Example],
+    *,
+    settings,
+    config,
+    run_graph_func,
+    policy: RegressionPolicy | None = None,
+    run_id: str = "test-run",
+):
+    """Run examples through run_hosted_evaluation with a ScriptedGateway."""
+    artifacts = eval_run_artifacts(settings.paths.project_root, run_id)
+    corpus_manifest = config.chunk_artifact_path.parent / "manifest.json"
+    hosted = await run_hosted_evaluation(
+        gateway=ScriptedGateway(),
+        examples=[dict(example) for example in examples],
+        config=config,
+        domain="kubernetes",
+        subset="smoke",
+        policy=policy or _regression_policy(),
+        corpus_ref="test",
+        corpus_manifest_path=corpus_manifest,
+        git_state=GitState(sha="test", dirty=False),
+        run_graph_func=run_graph_func,
+        artifacts=artifacts,
+        project_root=settings.paths.project_root,
+        split="validation",
+    )
+    return hosted, artifacts
 
 
 def test_evaluate_examples_writes_required_artifacts_and_uses_ranked_vs_expanded_lists(
@@ -111,17 +275,12 @@ def test_evaluate_examples_writes_required_artifacts_and_uses_ranked_vs_expanded
             "latest_user_utterance": "What should I bring?",
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
-            settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            notes="Test eval run",
-            run_graph_func=fake_run_graph,
-            now=now,
-        )
+    result = _write_eval_run(
+        examples,
+        settings=settings,
+        run_graph_func=fake_run_graph,
+        now=now,
+        notes="Test eval run",
     )
 
     output_dir = result["output_dir"]
@@ -369,17 +528,12 @@ def test_manual_review_csv_includes_follow_up_predictions_and_answer_failures(
             "latest_user_utterance": "What title documents do I need?",
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
-            settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            notes="Test review export run",
-            run_graph_func=fake_run_graph,
-            now=now,
-        )
+    result = _write_eval_run(
+        examples,
+        settings=settings,
+        run_graph_func=fake_run_graph,
+        now=now,
+        notes="Test review export run",
     )
 
     rows = list(
@@ -481,30 +635,15 @@ def test_evaluate_examples_logs_progress_and_artifact_writes(
             "latest_user_utterance": example["latest_user_utterance"],
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
-            settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            notes="Log progress test",
-            run_graph_func=fake_run_graph,
-            now=now,
-            max_concurrency=2,
-        )
+    result = _write_eval_run(
+        examples,
+        settings=settings,
+        run_graph_func=fake_run_graph,
+        now=now,
+        notes="Log progress test",
     )
 
     assert result["run_id"] == "20260318-143000-kubernetes-smoke"
-    assert any(
-        "Starting eval run 20260318-143000-kubernetes-smoke" in line for line in logged
-    )
-    assert any(
-        "Eval progress 1/2 example=kubernetes::one::turn_2" in line
-        or "Eval progress 1/2 example=kubernetes::two::turn_2" in line
-        for line in logged
-    )
-    assert any("Eval progress 2/2" in line for line in logged)
     assert any(
         "Writing eval artifacts for run 20260318-143000-kubernetes-smoke" in line
         for line in logged
@@ -568,9 +707,10 @@ def test_prediction_metrics_mark_unavailable_ranks_above_retrieval_top_k() -> No
     assert metrics["doc_recall_at_10"] is None
 
 
-def test_evaluate_examples_async_preserves_input_order_under_concurrency(
+def test_hosted_eval_preserves_input_order(
     tmp_path: Path,
     make_settings,
+    make_runtime_config,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
     examples = [
@@ -612,27 +752,31 @@ def test_evaluate_examples_async_preserves_input_order_under_concurrency(
             "latest_user_utterance": example["latest_user_utterance"],
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
+    config = hosted_config(make_runtime_config, tmp_path)
+    _, artifacts = asyncio.run(
+        _run_hosted_eval(
             examples,
             settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
+            config=config,
             run_graph_func=fake_run_graph,
-            max_concurrency=2,
         )
     )
 
-    assert [record["example_id"] for record in result["predictions"]] == [
+    predictions = [
+        json.loads(line)
+        for line in artifacts.predictions.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [record["example_id"] for record in predictions] == [
         "kubernetes::first::turn_1",
         "kubernetes::second::turn_1",
     ]
 
 
-def test_evaluate_examples_async_records_runtime_errors_without_aborting(
+def test_hosted_eval_records_runtime_errors_without_aborting(
     tmp_path: Path,
     make_settings,
+    make_runtime_config,
 ) -> None:
     settings = make_settings(project_root=tmp_path)
     examples = [
@@ -672,114 +816,93 @@ def test_evaluate_examples_async_records_runtime_errors_without_aborting(
             "latest_user_utterance": example["latest_user_utterance"],
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
+    config = hosted_config(make_runtime_config, tmp_path)
+    hosted, artifacts = asyncio.run(
+        _run_hosted_eval(
             examples,
             settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
+            config=config,
             run_graph_func=flaky_run_graph,
-            max_concurrency=2,
         )
     )
 
-    assert [record["example_id"] for record in result["predictions"]] == [
+    assert hosted.gate.status == "invalid"
+    predictions = [
+        json.loads(line)
+        for line in artifacts.predictions.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [record["example_id"] for record in predictions] == [
         "kubernetes::ok::turn_1",
         "kubernetes::boom::turn_1",
     ]
     error_record = next(
         record
-        for record in result["predictions"]
+        for record in predictions
         if record["example_id"] == "kubernetes::boom::turn_1"
     )
     assert error_record["failure_label"] == "runtime_error"
     assert error_record["runtime_error"]["exception_type"] == "RuntimeError"
-    assert error_record["runtime_error"]["error"] == "vectorstore offline"
-    assert result["failure_counts"]["runtime_error"] == 1
+    assert "vectorstore offline" in error_record["runtime_error"]["error"]
+    metrics = json.loads(artifacts.metrics.read_text(encoding="utf-8"))
+    assert metrics["failure_counts"]["runtime_error"] == 1
 
     failures = [
         json.loads(line)
-        for line in result["artifact_paths"]["failures"]
-        .read_text(encoding="utf-8")
-        .splitlines()
+        for line in artifacts.failures.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
     assert any(record["failure_label"] == "runtime_error" for record in failures)
+    error_trace = artifacts.trace_path("kubernetes-boom-turn-1.jsonl")
+    assert error_trace.exists()
 
 
-def test_evaluate_examples_async_reuses_shared_runtime_resources_for_default_graph(
+def test_hosted_eval_resolves_runtime_resources_once_for_default_graph(
     monkeypatch,
     tmp_path: Path,
     make_settings,
+    make_runtime_config,
 ) -> None:
+    import support_graph.evaluation.hosted as hosted_module
+    from support_graph.runtime import nodes as runtime_nodes
+    from support_graph.runtime.prompts import resolve_prompt_set
+    from support_graph.runtime.schemas import RuntimeResources
+    from tests._flow import FLOW_EXAMPLES, install_scripted_steps
+
     settings = make_settings(project_root=tmp_path)
-    examples = [
-        _example(
-            "kubernetes::first::turn_1",
-            target_turn_id=1,
-            latest_user_utterance="first",
-            target_turn=_dialogue_turn(utterance="First answer."),
-            gold_doc_ids=["doc-1"],
-            gold_span_ids=["span-1"],
-        ),
-        _example(
-            "kubernetes::second::turn_1",
-            target_turn_id=1,
-            latest_user_utterance="second",
-            target_turn=_dialogue_turn(utterance="Second answer."),
-            gold_doc_ids=["doc-2"],
-            gold_span_ids=["span-2"],
-        ),
-    ]
+    config = hosted_config(make_runtime_config, tmp_path)
+    install_scripted_steps(monkeypatch)
+    monkeypatch.setattr(runtime_nodes, "build_observability", lambda config: None)
 
-    shared_resources = object()
     resolved_configs: list[object] = []
-    seen_resources: list[object] = []
 
-    async def fake_resolve_runtime_resources(config):
+    async def fake_resolve_runtime_resources(config, **kwargs):
         resolved_configs.append(config)
-        return shared_resources
-
-    async def fake_run_graph(*, example, _runtime_resources=None, **kwargs):
-        seen_resources.append(_runtime_resources)
-        return {
-            "example_id": example["example_id"],
-            "decision": "answer",
-            "response_text": example["target_turn"]["utterance"],
-            "citations": [],
-            "retrieval_ranked_chunks": [],
-            "retrieved_chunks": [],
-            "trace_summary": {
-                "retrieval_attempts": 1,
-                "graph_path": [],
-                "latency_ms": 1.0,
-            },
-            "latest_user_utterance": example["latest_user_utterance"],
-        }
+        return RuntimeResources(
+            vectorstore=None,
+            keyword_retriever=None,
+            chat_model=None,
+            chunk_records_by_doc={},
+            prompts=resolve_prompt_set(config.prompt_version),
+        )
 
     monkeypatch.setattr(
-        evaluate,
+        hosted_module,
         "resolve_runtime_resources_async",
         fake_resolve_runtime_resources,
         raising=False,
     )
-    monkeypatch.setattr(evaluate, "run_graph_async", fake_run_graph, raising=False)
 
     asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
+        _run_hosted_eval(
+            FLOW_EXAMPLES,
             settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            run_graph_func=evaluate.run_graph_async,
-            max_concurrency=2,
+            config=config,
+            run_graph_func=run_graph_async,
         )
     )
 
     assert len(resolved_configs) == 1
-    assert seen_resources == [shared_resources, shared_resources]
 
 
 # ---------------------------------------------------------------------------
@@ -1423,17 +1546,12 @@ def test_evaluate_kubernetes_smoke_emits_rag_triad_buckets_and_review_columns(
             "latest_user_utterance": example["latest_user_utterance"],
         }
 
-    result = asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
-            settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            notes="RAG triad smoke test",
-            run_graph_func=fake_run_graph,
-            now=now,
-        )
+    result = _write_eval_run(
+        examples,
+        settings=settings,
+        run_graph_func=fake_run_graph,
+        now=now,
+        notes="RAG triad smoke test",
     )
 
     output_dir = result["output_dir"]
@@ -1807,17 +1925,12 @@ def _kube_smoke_run(
 ) -> dict[str, Any]:
     settings = make_settings(project_root=tmp_path, enabled_domains=("kubernetes",))
     now = datetime(2026, 6, 28, 12, 0, tzinfo=UTC)
-    return asyncio.run(
-        evaluate.evaluate_examples_async(
-            examples,
-            settings=settings,
-            domain="kubernetes",
-            split="validation",
-            subset_name="smoke",
-            notes="Smoke rubric cleanup test",
-            run_graph_func=run_graph_func,
-            now=now,
-        )
+    return _write_eval_run(
+        examples,
+        settings=settings,
+        run_graph_func=run_graph_func,
+        now=now,
+        notes="Smoke rubric cleanup test",
     )
 
 
