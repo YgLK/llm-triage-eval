@@ -64,6 +64,7 @@ from support_graph.types import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from support_graph.artifacts import EvalRunArtifacts
     from support_graph.config.settings import Settings
 
 __all__ = [
@@ -94,6 +95,7 @@ __all__ = [
     "span_recall_at_k",
     "token_f1",
     "with_config_overrides",
+    "write_eval_run",
 ]
 
 
@@ -1278,6 +1280,7 @@ def _summary_lines(
     output_dir: Path,
     *,
     retrieval_top_k: int | None = None,
+    gate: Mapping[str, Any] | None = None,
 ) -> list[str]:
     retrieval = metrics["retrieval"]["answer"]
     generation = metrics["generation"]["answer"]
@@ -1310,6 +1313,7 @@ def _summary_lines(
         failure_counts=sorted_failures,
         recommendation=recommendation,
         output_dir=output_dir,
+        gate=gate,
         metric_display=_metric_display,
     )
 
@@ -1534,26 +1538,6 @@ async def evaluate_examples_async(
     ordered_predictions = [
         record for _, record in sorted(completed, key=lambda item: item[0])
     ]
-    predictions = list(ordered_predictions)
-    failures = [
-        record for record in predictions if record.get("failure_label") is not None
-    ]
-
-    metrics = aggregate_metrics(predictions)
-    failure_counts = dict(
-        sorted(
-            Counter(
-                record["failure_label"]
-                for record in failures
-                if record.get("failure_label")
-            ).items()
-        )
-    )
-    logger.info(
-        "Finished model execution for eval run %s failures=%s",
-        run_id,
-        len(failures),
-    )
     resolved_subset_label = (
         subset_label or f"{resolved_domain} {resolved_split} / {subset_name}"
     )
@@ -1611,6 +1595,54 @@ async def evaluate_examples_async(
     if manifest_overrides:
         manifest.update(manifest_overrides)
 
+    return await write_eval_run(
+        artifacts,
+        records=ordered_predictions,
+        manifest=manifest,
+        subset_label=resolved_subset_label,
+        notes=notes,
+        retrieval_top_k=resolved_config.retrieval_top_k,
+        project_root=settings.paths.project_root,
+    )
+
+
+async def write_eval_run(
+    artifacts: EvalRunArtifacts,
+    *,
+    records: list[dict[str, Any]],
+    manifest: dict[str, Any],
+    subset_label: str,
+    notes: str | None,
+    retrieval_top_k: int,
+    project_root: Path,
+    gate: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Write the eval-run artifact set and return the run summary."""
+    run_id = artifacts.run_id
+    artifacts.output_dir.mkdir(parents=True, exist_ok=True)
+    artifacts.traces_dir.mkdir(parents=True, exist_ok=True)
+
+    predictions = list(records)
+    failures = [
+        record for record in predictions if record.get("failure_label") is not None
+    ]
+
+    metrics = aggregate_metrics(predictions)
+    failure_counts = dict(
+        sorted(
+            Counter(
+                record["failure_label"]
+                for record in failures
+                if record.get("failure_label")
+            ).items()
+        )
+    )
+    logger.info(
+        "Finished model execution for eval run %s failures=%s",
+        run_id,
+        len(failures),
+    )
+
     logger.info(
         "Writing eval artifacts for run %s to %s",
         run_id,
@@ -1638,7 +1670,7 @@ async def evaluate_examples_async(
     trace_index_records = await asyncio.to_thread(
         _trace_index_records,
         predictions,
-        project_root=settings.paths.project_root,
+        project_root=project_root,
     )
     await asyncio.to_thread(
         _write_json,
@@ -1650,12 +1682,13 @@ async def evaluate_examples_async(
         "\n".join(
             _summary_lines(
                 run_id,
-                resolved_subset_label,
+                subset_label,
                 metrics,
                 failure_counts,
                 notes,
                 artifacts.output_dir,
-                retrieval_top_k=resolved_config.retrieval_top_k,
+                retrieval_top_k=retrieval_top_k,
+                gate=gate,
             )
         )
         + "\n",
@@ -1669,7 +1702,7 @@ async def evaluate_examples_async(
 
     return {
         "run_id": run_id,
-        "subset_label": resolved_subset_label,
+        "subset_label": subset_label,
         "output_dir": artifacts.output_dir,
         "artifact_paths": {
             "manifest": artifacts.manifest,
@@ -1682,7 +1715,7 @@ async def evaluate_examples_async(
             "summary": artifacts.summary,
         },
         "metrics": metrics,
-        "retrieval_top_k": resolved_config.retrieval_top_k,
+        "retrieval_top_k": retrieval_top_k,
         "failure_counts": failure_counts,
         "predictions": predictions,
         "failures": failures,

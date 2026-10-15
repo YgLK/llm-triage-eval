@@ -52,6 +52,19 @@ Subset: {{ subset_label }}
 
 ## Recommendation
 - {{ recommendation }}
+{% if gate %}
+
+## Gate
+- Status: {{ gate.status }}
+{% for reason in gate.reasons %}
+- {{ reason }}
+{% endfor %}
+{% for delta in gate.deltas %}
+{% for example_id in delta.regressed_example_ids %}
+- regressed example: {{ example_id }} ({{ delta.key }})
+{% endfor %}
+{% endfor %}
+{% endif %}
 
 ## Artifacts
 - {{ output_dir }}/manifest.json

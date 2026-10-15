@@ -160,6 +160,28 @@ class RuntimeErrorInfo(StrictModel):
     error: str
 
 
+class EvalGateDelta(StrictModel):
+    key: str
+    baseline: float
+    candidate: float
+    regression: float
+    allowed_regression: float
+    regressed_example_ids: list[str] = Field(default_factory=list)
+
+
+class EvalGateResult(StrictModel):
+    status: str
+    baseline_experiment_id: str | None = None
+    candidate_experiment_id: str
+    deltas: list[EvalGateDelta] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class EvalLangSmithInfo(StrictModel):
+    experiment_id: str
+    url: str | None = None
+
+
 class EvalRunManifest(StrictModel):
     run_id: str
     created_at: datetime
@@ -177,6 +199,8 @@ class EvalRunManifest(StrictModel):
     prompt_version: str
     notes: str
     ablation: dict[str, object] | None = None
+    gate: EvalGateResult | None = None
+    langsmith: EvalLangSmithInfo | None = None
 
 
 class EvalRetrievalMetrics(StrictModel):
@@ -344,7 +368,7 @@ class TraceEventSummary(StrictModel):
     graph_path: list[str] = Field(default_factory=list)
     retrieval_attempts: int
     final_query: str
-    decision: Decision
+    decision: Decision | None
     evidence_grade: dict[str, object] | None = None
     total_latency_ms: float
     node_latency_ms: dict[str, list[float]] = Field(default_factory=dict)

@@ -416,6 +416,7 @@ class WorkbenchArtifactLoader:
         return TraceEventSummary.model_validate(
             {
                 **summary,
+                "decision": summary.get("decision") or None,
                 "evidence_grade": summary.get("evidence_grade") or None,
                 "observability": summary.get("observability") or None,
             }

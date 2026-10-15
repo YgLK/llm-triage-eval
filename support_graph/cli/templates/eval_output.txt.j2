@@ -3,6 +3,7 @@ experiment: {{ experiment_id }}
 status: {{ status }}
 baseline: {{ baseline_experiment_id or "none" }}
 langsmith: {{ langsmith_url or "none" }}
+run: {{ run_dir or "none" }}
 {% for delta in deltas -%}
 {{ delta.key }}: {{ delta.candidate }} (baseline {{ delta.baseline }}, regression {{ delta.regression }}, allowed {{ delta.allowed_regression }})
 {% endfor -%}
