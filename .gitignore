@@ -32,3 +32,5 @@ todo/
 
 raw/*
 raw/kubernetes/
+/aws-materials/
+/.audit/aws-engineering-result/
