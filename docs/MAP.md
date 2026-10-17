@@ -69,6 +69,12 @@ handlers live in `support_graph/cli/handlers.py`.
 - `python -m dev_tools.aws_prepare` -> prepare and verify frozen AWS test inputs
 - `python -m dev_tools.aws_compare` -> validate and summarize paired AWS test runs
 
+- [AWS slide pilot guide](AWS_PILOT.md)
+- [AWS evidence-retrieval case study](AWS_CASE_STUDY.md)
+- Local offline AWS development retrieval check: `.audit/aws_retrieval_check.py`; rerun instructions and limits in the AWS slide pilot guide. Source runtime unchanged; no model calls.
+- Local offline AWS query comparison: `.audit/aws_query_check.py`; fixed tokenizer and top5, three query variants. See the AWS slide pilot guide for rerun instructions and limits.
+- Local AWS split preparation: `raw/aws/evaluation/v1/prepare.py`; private review-card generation and checks: `raw/aws/evaluation/v1/review/review_bundle.py`. These scripts and course artifacts are Git-ignored; see the AWS slide pilot guide for frozen splits and the development three-condition comparison.
+
 ## Graph stream events
 
 `GraphStreamEventKind` values in `support_graph/runtime/schemas.py`.
