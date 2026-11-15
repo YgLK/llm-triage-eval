@@ -17,7 +17,7 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
 | UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
-| AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/test_repo_map.py -q` |
+| AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py`, `dev_tools/aws_followup.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py`, `tests/dev_tools/test_aws_followup.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/dev_tools/test_aws_followup.py tests/test_repo_map.py -q` |
 | Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
 | Hosted eval run artifacts & gate | `support_graph/evaluation/hosted.py` + `support_graph/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
 
@@ -26,6 +26,10 @@ To inspect the flow artifacts on disk, run
 the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces/).
 
 ## Quality gate workflow
+
+Configure providers and LangSmith, then establish the first reviewed baseline
+using [README setup](../README.md#run). `doctor` checks hosted access only.
+Postgres, the selected index, and local corpus/chunk artifacts need separate checks.
 
 Change code or prompts, then run
 `uv run grounded-support-rag eval --domain kubernetes --subset smoke`.
@@ -60,7 +64,7 @@ handlers live in `support_graph/cli/handlers.py`.
 - `promote-eval-examples` -> `_promote_eval_examples`: promote eval examples
 - `eval-variance` -> `_eval_variance`: estimate eval metric variance
 - `model-ab-compatibility` -> `_model_ab_compatibility`: check model A/B compatibility
-- `doctor` -> `_doctor`: check local setup and services
+- `doctor` -> `_doctor`: check LangSmith connectivity, dataset, and baseline access
 
 ## Standalone developer commands
 
@@ -68,7 +72,7 @@ handlers live in `support_graph/cli/handlers.py`.
 - `python -m dev_tools.aws_pilot score` -> score a completed AWS pilot run against its course key; preserve versioned citation prompt contracts for historical runs
 - `python -m dev_tools.aws_prepare` -> prepare and verify frozen AWS test inputs
 - `python -m dev_tools.aws_compare` -> validate and summarize paired AWS test runs
-
+- `python -m dev_tools.aws_followup` -> protocol-bound preflight, execution gate, and paired report for the smaller-model AWS follow-up run
 - [AWS slide pilot guide](AWS_PILOT.md)
 - [AWS evidence-retrieval case study](AWS_CASE_STUDY.md)
 

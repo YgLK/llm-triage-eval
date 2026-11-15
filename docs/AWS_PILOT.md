@@ -140,7 +140,55 @@ For the first text-only comparison, include a candidate only when the review lab
 
 Official AWS documentation leaves test 3 question 13 and test 5 question 38 ambiguous. Keep their original course keys unchanged and exclude them from strict scoring. External documentation does not add evidence to the slide corpus. Report strict answer-set agreement, output validity, and agreement among valid outputs with explicit denominators. Review whether citations support the answer separately from page membership and verbatim-quote checks. Correct answers alone do not establish that the model used the slides.
 
-The same-model comparison is complete; see [the case study](AWS_CASE_STUDY.md) and [aggregate results](AWS_RESULTS.json). A future experiment can evaluate one smaller deployment candidate under the same conditions. Compare total provider and retrieval cost, latency, answer agreement, and evidence support. Any cheaper-model improvement remains an experimental outcome, not a target to manufacture by changing prompts or selecting favorable questions. No smaller-model comparison has been run.
+The same-model comparison is complete; see [the case study](AWS_CASE_STUDY.md) and [aggregate results](AWS_RESULTS.json). A future experiment can evaluate one smaller deployment candidate under the same conditions. Compare total provider and retrieval cost, latency, answer agreement, and evidence support. Any cheaper-model improvement remains an experimental outcome, not a target to manufacture by changing prompts or selecting favorable questions. No smaller-model comparison has been run; offline preparation exists under [the follow-up section below](#smaller-model-follow-up).
+
+## Smaller-model follow-up
+
+`dev_tools/aws_followup.py` prepares and reports one smaller-model run over the previously evaluated frozen set. It reuses the existing normalized candidate bundle; this is a follow-up on questions already inspected and scored once, not a new untouched test set, so earlier outcomes must not tune prompts, retrieval, or question selection.
+
+`raw/aws/experiments/test/v1/smaller.toml` is a separate nonsecret configuration. It keeps every historical inference setting (temperature 0, no seed, floating routing, retries, timeout, 4,096-token cap) and leaves `chat_model` unset until a deployment candidate is selected.
+
+Offline preflight requires no credentials, constructs no provider client, and makes no network calls:
+
+```bash
+uv run --locked python -m dev_tools.aws_followup preflight \
+  --config-file raw/aws/experiments/test/v1/smaller.toml \
+  --pilot-dir raw/aws/experiments/test/v1/candidate \
+  --historical-run outputs/dev_tools/aws_pilot/20261017-fresh18-stopwords \
+  --answer-key raw/aws/experiments/test/v1/scoring/answer-key.jsonl \
+  --output-dir raw/aws/experiments/test/v1/smaller
+```
+
+It verifies the bundle holds only inference inputs (no keys or reviews), rebuilds exactly one request per question and condition, requires the generated requests byte-identical to the historical normalized run, and rejects an unset or placeholder `chat_model` and any deviation from the historical inference settings. On success it writes a frozen `protocol.json` recording the run configuration, source hashes, runner revision, request hash, and the scoring-key hash. The output directory must be new, and missing private artifacts produce actionable errors.
+
+Paid phase — only after the exact model/provider, verified current capabilities and pricing, the estimated spend including retries, the routing choice, and an explicit spending limit are approved and frozen:
+
+```bash
+uv run --locked python -m dev_tools.aws_followup run \
+  --protocol raw/aws/experiments/test/v1/smaller/protocol.json \
+  --config-file raw/aws/experiments/test/v1/smaller.toml \
+  --pilot-dir raw/aws/experiments/test/v1/candidate \
+  --output-dir outputs/dev_tools/aws_pilot/<new-run-label>
+```
+
+The run command re-verifies the frozen protocol before any provider call: configured model and settings, input hashes, rebuilt requests, runner revision, and the scoring key must all match the protocol or it refuses. Direct `aws_pilot run` is not bound to the protocol, so it must not be used for this follow-up.
+
+Keep every planned result, including failures: no selective retries, replacement questions, silent model fallback, or post-result tuning. Provider elapsed time excludes retrieval and is not end-to-end latency; reported costs with unknown values are not a billing total.
+
+The report runs offline and writes scoring artifacts only into the new run directory:
+
+```bash
+uv run --locked python -m dev_tools.aws_followup report \
+  --run-dir outputs/dev_tools/aws_pilot/<new-run-label> \
+  --answer-key raw/aws/experiments/test/v1/scoring/answer-key.jsonl \
+  --protocol raw/aws/experiments/test/v1/smaller/protocol.json \
+  --context-run outputs/dev_tools/aws_pilot/20261017-fresh18-stopwords \
+  --output-dir outputs/dev_tools/aws_pilot/<new-run-label>-report
+```
+
+The report also binds to the frozen protocol: it rejects any run whose model, settings, inputs, requests, or runner revision drifted, requires the current `aws_pilot.py` to still match the frozen runner revision, and rejects an answer key other than the frozen one — all before writing any scoring artifact into the run directory.
+
+It pairs retrieved text with the no-document condition per question (wins, losses, ties), adds manual text as a diagnostic pair, and separates valid answer disagreements from changes involving invalid output. Per-arm validity, full-denominator key agreement, mechanical citation checks, known costs with unknown counts, and descriptive timing follow the existing scorer. `--context-run` shows the historical model as labelled context only after input, experiment, and prompt-contract verification; its saved scores are re-validated by re-running the scorer over the copied raw results with the same answer key in a temporary directory, so the historical directory stays byte-for-byte unchanged and tampered or differently-keyed scores are rejected. Context is read-only, discloses elapsed-time and provider drift, and is never pooled with the new run's paired questions. Semantic citation support stays separate from the mechanical checks.
 
 ## Prepared experiment inputs
 
