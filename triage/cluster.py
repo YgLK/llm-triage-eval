@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 ADMIN_KUBECONFIG = Path("outputs/dev_tools/triage/admin.kubeconfig")
+MAX_MINOR_SKEW = 1
 SYSTEM_NAMESPACE = "triage-system"
 AGENT_SERVICE_ACCOUNT = "triage-agent"
 AGENT_ROLE = "triage-read"
@@ -54,9 +57,44 @@ class AgentAccess:
     namespace: str
 
 
+def kubectl_path() -> str:
+    """Pick the kubectl binary: TRIAGE_KUBECTL, then Homebrew's, then PATH.
+
+    Docker Desktop puts an older kubectl in /usr/local/bin, which usually comes
+    first on PATH, so PATH is the last resort.
+    """
+    candidates = [
+        os.environ.get("TRIAGE_KUBECTL"),
+        "/opt/homebrew/bin/kubectl",
+        shutil.which("kubectl"),
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return candidate
+    raise RuntimeError("kubectl not found; install it or set TRIAGE_KUBECTL")
+
+
+def check_version_skew() -> tuple[str, str]:
+    """Fail if kubectl and the cluster are more than one minor version apart."""
+    versions = json.loads(kubectl("version", "-o", "json"))
+    client_version = versions["clientVersion"]
+    server_version = versions["serverVersion"]
+    skew = abs(
+        int(client_version["minor"].rstrip("+"))
+        - int(server_version["minor"].rstrip("+"))
+    )
+    if skew > MAX_MINOR_SKEW:
+        raise RuntimeError(
+            f"kubectl {client_version['gitVersion']} ({kubectl_path()}) and the cluster "
+            f"{server_version['gitVersion']} are {skew} minor versions apart; "
+            "set TRIAGE_KUBECTL to a matching kubectl"
+        )
+    return str(client_version["gitVersion"]), str(server_version["gitVersion"])
+
+
 def kubectl(*args: str, stdin: str | None = None, check: bool = True) -> str:
     result = subprocess.run(
-        ["kubectl", "--kubeconfig", str(ADMIN_KUBECONFIG), *args],
+        [kubectl_path(), "--kubeconfig", str(ADMIN_KUBECONFIG), *args],
         input=stdin,
         capture_output=True,
         text=True,

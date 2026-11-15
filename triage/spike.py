@@ -77,6 +77,8 @@ def run(scenario_dir: Path, seed: int, keep_namespace: bool) -> int:
         with trace_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
+    kubectl_version, cluster_version = cluster.check_version_skew()
+    print(f"kubectl {kubectl_version}, cluster {cluster_version}")
     namespace = cluster.create_namespace()
     print(f"namespace {namespace}, params {params}")
     try:
@@ -112,6 +114,8 @@ def run(scenario_dir: Path, seed: int, keep_namespace: bool) -> int:
                 "arm": "cluster",
                 "model": model,
                 "temperature": 0,
+                "kubectl_version": kubectl_version,
+                "cluster_version": cluster_version,
             }
         )
         tools = ClusterTools(access)

@@ -310,8 +310,8 @@ Fix verification moved ahead of the agent because the headline metric depends on
 - **Open: failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
 - **Open: authenticated registry in kind.** The private registry scenario needs a local registry with credentials. The setup effort hasn't been checked.
 - **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
-- **Open: `kubectl` version skew.** The M1 spike pinned `kindest/node:v1.37.0` (kind 0.33.0) in `triage/kind-config.yaml`. The local `kubectl` client is 1.34.1, which is outside the supported skew of one minor version. Basic commands worked in the spike. Upgrade `kubectl` or pin an older node image before M2.
-- **Open: cluster tools use plain HTTPS calls, not the Kubernetes Python client.** The spike calls the API server with `httpx` and the agent's token, because the client's generic request API changed in v37. RBAC enforcement is the same. Decide whether to keep this or move to the client's typed APIs.
+- **Resolved: cluster and `kubectl` versions.** `triage/kind-config.yaml` pins `kindest/node:v1.37.0` (kind 0.33.0). The harness uses Homebrew's `kubectl` 1.37 by explicit path, because Docker Desktop's bundled 1.34 comes first on `PATH`, and it refuses to run when client and server are more than one minor version apart.
+- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py`.
 - **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
 - **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
 - **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.
@@ -337,7 +337,17 @@ Two benchmarks target the same problem directly:
 - **AIOpsLab** (Microsoft Research): injects faults into microservice apps on Kubernetes and evaluates agents on detection, localization, root cause analysis and mitigation.
 - **ITBench** (IBM): includes Kubernetes incident scenarios for SRE agents.
 
-This project differs from both in scope and question. It runs on one machine with small namespace-scoped apps instead of full microservice deployments. Its main question is what each knowledge source adds: live cluster state, private runbooks, and current public docs through Context7, compared by switching each one off. The agent is read-only and only proposes fixes. Before M2, spend at most an hour checking whether AIOpsLab's fault definitions can be reused.
+This project differs from both in scope and question. It runs on one machine with small namespace-scoped apps instead of full microservice deployments. Its main question is what each knowledge source adds: live cluster state, private runbooks, and current public docs through Context7, compared by switching each one off. The agent is read-only and only proposes fixes.
+
+**AIOpsLab reuse check (2026-11-15).** Its code can't be reused directly, but several of its fault types can be rebuilt as templates here.
+
+- The repository is MIT-licensed and active.
+- Each problem is a Python class bound to one large demo application (SocialNetwork, HotelReservation, the OpenTelemetry demo) deployed with Helm, with a load generator and AIOpsLab's own orchestrator. Faults are methods on injector classes, not standalone manifests, so they don't fit one-namespace templates on a laptop.
+- Fault types worth rebuilding: a Service `targetPort` mismatch, a Deployment assigned to a node that doesn't exist, a wrong container command, and a redeploy without its PersistentVolume. Its `no_op` problem is the same idea as the healthy controls.
+- Its "scale to zero" fault conflicts with the invariant that fixes leave replica counts unchanged, so it is not used.
+- Its four task types (detection, localization, root cause analysis, mitigation) map onto `status`, `object`, `category` and the proposed fix. Its localization scoring accepts an exact match or a subset, similar to the accepted object set here.
+
+This is based on the repository's problem and injector source, read through file listings and two files, not on running it.
 
 ## Alternatives considered
 

@@ -539,10 +539,7 @@ def build_requests(
 
 def _read_experiment_descriptor(path: Path) -> ExperimentDescriptor:
     try:
-        return cast(
-            "ExperimentDescriptor",
-            _EXPERIMENT_ADAPTER.validate_python(_read_json(path)),
-        )
+        return _EXPERIMENT_ADAPTER.validate_python(_read_json(path))
     except ValidationError as exc:
         raise ValueError(f"{path}: invalid experiment descriptor") from exc
 
@@ -752,11 +749,14 @@ def _messages(request: PilotRequest) -> list[SystemMessage | HumanMessage]:
     human_content = request.messages[1].content
     if not isinstance(system_content, str):
         raise ValueError("system prompt content must be text")
+    human: str | list[str | dict[str, Any]]
     if isinstance(human_content, list):
-        human_content = [block.model_dump(mode="json") for block in human_content]
+        human = [block.model_dump(mode="json") for block in human_content]
+    else:
+        human = human_content
     return [
         SystemMessage(content=system_content),
-        HumanMessage(content=human_content),
+        HumanMessage(content=human),
     ]
 
 
