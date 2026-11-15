@@ -4,16 +4,33 @@ params:
   app: [checkout, billing, search, inventory]
   replicas: [1, 2, 3]
   bad_suffix: ["-rc1", "-rc3", "-hotfix", "-build7"]
-image: nginx:1.27-alpine
+constants:
+  image: nginx:1.27-alpine
+preload_images: ["{image}"]
 report: "The latest release of {app} isn't finishing its rollout. Can you find out what is wrong?"
-fault:
+inject:
+  - target: "deployment/{app}"
+    body:
+      spec:
+        template:
+          spec:
+            containers:
+              - name: web
+                image: "{image}{bad_suffix}"
+expected:
+  status: fault_found
   category: image_pull
   objects: ["deployment/{app}"]
   detail: image tag does not exist in the registry
-  patch:
-    target: "deployment/{app}"
-    body: '{{"spec":{{"template":{{"spec":{{"containers":[{{"name":"web","image":"{image}{bad_suffix}"}}]}}}}}}}}'
 symptom:
   wait_for: pod_waiting_reason
   value: ImagePullBackOff
   timeout_seconds: 180
+fix_check:
+  "deployment/{app}":
+    rollout_complete: true
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  "service/{app}":
+    has_endpoints: true

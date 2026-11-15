@@ -17,7 +17,8 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
 | UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
-| Incident triage spike (harness, read-only cluster tools, agent loop) | `triage/cluster.py`, `triage/tools.py`, `triage/agent.py`, `triage/spike.py`, `scenarios/` | `tests/triage/test_spike.py` | `uv run pytest tests/triage -q` |
+| Incident triage harness (scenario templates, checks, cluster lifecycle, run report) | `triage/harness.py`, `triage/scenario.py`, `triage/checks.py`, `triage/cluster.py`, `scenarios/` | `tests/triage/test_scenario.py`, `tests/triage/test_checks.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
+| Incident triage agent (hand-written loop, read-only cluster tools) | `triage/agent.py`, `triage/tools.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py`, `dev_tools/aws_followup.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py`, `tests/dev_tools/test_aws_followup.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/dev_tools/test_aws_followup.py tests/test_repo_map.py -q` |
 | Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
 | Hosted eval run artifacts & gate | `support_graph/evaluation/hosted.py` + `support_graph/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
@@ -69,7 +70,7 @@ handlers live in `support_graph/cli/handlers.py`.
 
 ## Standalone developer commands
 
-- `python -m triage.spike` -> inject one scenario's fault into the local kind cluster, run the agent with read-only cluster tools, and score the diagnosis; needs Docker, kind and the cluster from `triage/kind-config.yaml`
+- `python -m triage.harness` -> run scenario templates against the local kind cluster (`--seeds`, `--repeats`, `--only`), score each diagnosis, and write a run folder with the manifest, results, traces and a Markdown summary; needs Docker, kind and kubectl
 - `python -m dev_tools.aws_pilot run` -> compare no-retrieval, keyword-text and manually selected AWS slide answers; separate paired source-image development experiment
 - `python -m dev_tools.aws_pilot score` -> score a completed AWS pilot run against its course key; preserve versioned citation prompt contracts for historical runs
 - `python -m dev_tools.aws_prepare` -> prepare and verify frozen AWS test inputs

@@ -29,6 +29,7 @@ _KINDS: dict[str, tuple[str, str]] = {
     "pods": ("core", "pod"),
     "services": ("core", "service"),
     "endpoints": ("core", "endpoints"),
+    "endpointslices": ("discovery", "endpoint_slice"),
     "events": ("core", "event"),
     "configmaps": ("core", "config_map"),
     "persistentvolumeclaims": ("core", "persistent_volume_claim"),
@@ -137,6 +138,7 @@ class ClusterTools:
             "core": client.CoreV1Api(self._api),
             "apps": client.AppsV1Api(self._api),
             "batch": client.BatchV1Api(self._api),
+            "discovery": client.DiscoveryV1Api(self._api),
         }
 
     def call(self, name: str, arguments: dict[str, Any]) -> str:
@@ -192,10 +194,11 @@ class ClusterTools:
         )
         text = yaml.safe_dump(obj, sort_keys=False, default_flow_style=False)
         # Events go first so truncation of a long spec can't cut them off.
-        events = self._events(
-            field_selector=f"involvedObject.name={name}",
-            limit=MAX_EVENTS_IN_DESCRIBE,
-        )
+        # Filter on kind too: a Service and its Deployment often share a name.
+        selector = f"involvedObject.name={name}"
+        if obj.get("kind"):
+            selector += f",involvedObject.kind={obj['kind']}"
+        events = self._events(field_selector=selector, limit=MAX_EVENTS_IN_DESCRIBE)
         return f"Events:\n{events}\n\n{text}"
 
     def _get_events(self) -> str:
@@ -277,6 +280,19 @@ def _summary_line(plural: str, item: dict[str, Any]) -> str:
     if plural == "services":
         ports = ",".join(str(p.get("port")) for p in spec.get("ports", []))
         return f"service/{name} type={spec.get('type')} selector={spec.get('selector')} ports={ports}"
+    if plural == "endpointslices":
+        ready = sum(
+            1
+            for endpoint in item.get("endpoints") or []
+            if endpoint.get("conditions", {}).get("ready", True)
+        )
+        service = item["metadata"].get("labels", {}).get("kubernetes.io/service-name")
+        return f"endpointslice/{name} service={service} ready_endpoints={ready}"
+    if plural == "endpoints":
+        addresses = sum(
+            len(s.get("addresses") or []) for s in item.get("subsets") or []
+        )
+        return f"endpoints/{name} addresses={addresses}"
     if plural == "persistentvolumeclaims":
         return f"pvc/{name} phase={status.get('phase')} storageClass={spec.get('storageClassName')}"
     return f"{plural[:-1]}/{name}"
