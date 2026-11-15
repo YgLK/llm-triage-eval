@@ -42,3 +42,22 @@
 ## [2026-07-08] ingest | Retrieval Ablation Smoke Run
 - Updated: RAG Dev Tools and Eval Diagnostics
 - Updated: Knowledge Base Index
+
+## [2026-10-15] ingest | Pinned Corpus Eval Validation
+- Updated: Eval Expansion and Variance Attribution Tooling
+- Updated: Kubernetes Baseline
+- Updated: Knowledge Base Index
+
+## [2026-10-15] ingest | Smoke Label Grounding Correction
+- Updated: Eval Expansion and Variance Attribution Tooling
+- Updated: Kubernetes Baseline
+- Updated: Knowledge Base Index
+
+## [2026-10-15] ingest | Kubernetes Source Fidelity
+- Updated: Kubernetes Baseline
+- Updated: Eval Expansion and Variance Attribution Tooling
+- Updated: Knowledge Base Index
+
+## [2026-11-11] ingest | Kubernetes Recency and Context7 Check
+- Created: Kubernetes Recency and Context7 Check
+- Updated: Knowledge Base Index
