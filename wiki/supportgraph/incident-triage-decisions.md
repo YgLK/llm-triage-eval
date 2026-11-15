@@ -150,6 +150,38 @@ What this settled:
 - **Nine runs per cell is not enough.** The same scenario and arm gave 9/9, then 3/9, then 6/9. Changing several things between runs made cause and effect hard to separate. Change one thing at a time and test it on the scenarios it should affect.
 - **The explanation for empty submissions was wrong.** They were blamed on naming the function in `tool_choice`. They still happen when only the submit tool is offered with `tool_choice: required`, each after 300 to 600 output tokens.
 
+## Rules baseline: does the diagnosis need an LLM?
+
+`triage/rules.py` diagnoses with fixed rules and no model: container waiting reasons, unschedulable pods, pending claims, Services without ready endpoints, and incomplete rollouts. It proposes no fix. Three seeds per scenario:
+
+| Tier | Rules, diagnosis correct | Agent, diagnosis correct (second full run, cluster only) |
+|---|---|---|
+| Plain | 6/6 | 18/18 |
+| Runbook | 6/6 | 17/18 |
+| Healthy controls | 6/6 | 13/18 |
+| Hard | 0/3 | 9/9 |
+
+- The label does not need an LLM. Rules match the agent on it and beat it on healthy controls, because they read only pod and Deployment state and ignore the startup events that mislead the agent.
+- Rules miss `hard/target-port`: pods are ready and the Service has endpoints, so nothing fires. No rule was added for it. Adding one would tune the baseline to the scenarios.
+- The agent earns its place on faults that don't show in status fields, and on the fix.
+
+Decision models (a new OpenRouter category that returns typed answers with probabilities and does not call tools) were considered for the same baseline role and left out of v1. Rules make the same point with no API dependency. Calibrated abstention on healthy controls is the one thing they would add.
+
+## Second model: DeepSeek V4.1 Flash 1017
+
+A 28-run check (all scenarios, both arms, 2 seeds, 1 repeat, DeepInfra) on `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot. The agent so far used `deepseek/deepseek-v4-flash`, an unversioned slug from April 2026.
+
+| | V4 Flash (second full run, 126 runs) | V4.1 Flash 1017 (28 runs) |
+|---|---|---|
+| Runs with no diagnosis | 6 | 0 |
+| Evidence quotes verbatim | 362/497 | 207/225 |
+| Diagnosis correct | 111/126 | 27/28 |
+| Runbook tier fix success, with runbooks | 10/18 | 3/4 |
+
+On the runbook scenarios it searched two to four times per run, where V4 Flash often searched once. Two runs per cell is too few to compare fix success. The clear differences are mechanical: no empty submissions and more accurate quoting.
+
+**Decision:** V4.1 Flash 1017 on DeepInfra is the harness default from here on (`DEFAULT_MODEL` and `DEFAULT_PROVIDER` in `triage/harness.py`). It is a dated snapshot, and it removes the empty-submission failures. Results before this point were measured on V4 Flash and are not comparable with later runs.
+
 ## Open problems
 
 - **Empty submissions.** When made to answer at the end of a long investigation, the model sometimes calls `submit_diagnosis` with `{}` three times in a row and the run gets no diagnosis: 6 of 126 runs in the second full run. The cause is not known. Planned fallback: ask for the answer as plain JSON text and parse it.
