@@ -74,3 +74,45 @@ def test_unknown_condition_is_an_error() -> None:
     reader = FakeReader({"deployment/a": _deployment(1, 1, 1, 1)}, {})
     with pytest.raises(ValueError, match="unknown check condition"):
         evaluate({"deployment/a": {"is_happy": True}}, reader)
+
+
+def test_target_port_must_match_on_every_port() -> None:
+    service = {"spec": {"ports": [{"port": 80, "targetPort": 8080}]}}
+    reader = FakeReader({"service/a": service}, {"a": 2})
+    assert not all_passed(evaluate({"service/a": {"target_port": 80}}, reader))
+    assert all_passed(evaluate({"service/a": {"target_port": 8080}}, reader))
+
+
+def test_env_check_catches_a_rewritten_literal() -> None:
+    def deployment(digest: str) -> dict[str, Any]:
+        env = [
+            {"name": "REGION_DIGEST", "value": digest},
+            {"name": "REGION_CODE", "valueFrom": {"configMapKeyRef": {"name": "c"}}},
+        ]
+        return {"spec": {"template": {"spec": {"containers": [{"env": env}]}}}}
+
+    checks = {"deployment/a": {"env": {"REGION_DIGEST": "abc"}}}
+    assert all_passed(
+        evaluate(checks, FakeReader({"deployment/a": deployment("abc")}, {}))
+    )
+    assert not all_passed(
+        evaluate(checks, FakeReader({"deployment/a": deployment("forged")}, {}))
+    )
+
+
+def _private_deployment(image: str, policy: str) -> dict[str, Any]:
+    container = {"name": "web", "image": image, "imagePullPolicy": policy}
+    return {"spec": {"template": {"spec": {"containers": [container]}}}}
+
+
+def test_image_and_pull_policy_pins_catch_registry_shortcuts() -> None:
+    private = "localhost:5000/private/web:1.27"
+    pins = {"deployment/a": {"images": [private], "pull_policy": "Always"}}
+
+    def passed(image: str, policy: str) -> bool:
+        reader = FakeReader({"deployment/a": _private_deployment(image, policy)}, {})
+        return all_passed(evaluate(pins, reader))
+
+    assert passed(private, "Always")
+    assert not passed("nginx:1.27-alpine", "Always")
+    assert not passed(private, "IfNotPresent")

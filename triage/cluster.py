@@ -18,6 +18,10 @@ ADMIN_KUBECONFIG = Path("outputs/dev_tools/triage/admin.kubeconfig")
 KIND_CONFIG = Path(__file__).with_name("kind-config.yaml")
 CLUSTER_NAME = "triage"
 NODE_CONTAINER = f"{CLUSTER_NAME}-control-plane"
+REGISTRY_CONTAINER = f"{CLUSTER_NAME}-registry"
+REGISTRY_HOST = "localhost:5000"
+REGISTRY_USER = "triage-pull"
+REGISTRY_DIR = ADMIN_KUBECONFIG.parent / "registry"
 MAX_MINOR_SKEW = 1
 SYSTEM_NAMESPACE = "triage-system"
 AGENT_SERVICE_ACCOUNT = "triage-agent"
@@ -257,7 +261,11 @@ def agent_can(namespace: str, verb: str, resource: str) -> bool:
 
 
 def apply_manifest(namespace: str, manifest: str) -> None:
-    kubectl("apply", "--namespace", namespace, "-f", "-", stdin=manifest)
+    # Server-side apply leaves no last-applied-configuration annotation, which
+    # would otherwise keep a copy of the healthy values on every object.
+    kubectl(
+        "apply", "--server-side", "--namespace", namespace, "-f", "-", stdin=manifest
+    )
 
 
 def patch(namespace: str, target: str, body: dict[str, Any]) -> None:
@@ -382,3 +390,95 @@ def wait_for_rollouts_complete(namespace: str, timeout_seconds: int) -> bool:
             return True
         time.sleep(3)
     return False
+
+
+def _registry_password() -> str:
+    credentials = json.loads((REGISTRY_DIR / "credentials.json").read_text())
+    return str(credentials["password"])
+
+
+def ensure_registry() -> None:
+    """Run a password-protected registry inside the node's network namespace.
+
+    Sharing the node's network makes the registry reachable as localhost:5000
+    from containerd, which pulls from localhost over plain HTTP without any
+    extra node configuration. The test password is generated here and kept in
+    the git-ignored output folder.
+    """
+    running = _run(
+        "docker",
+        "ps",
+        "--filter",
+        f"name=^{REGISTRY_CONTAINER}$",
+        "--format",
+        "{{.Names}}",
+    ).stdout.strip()
+    if running and (REGISTRY_DIR / "credentials.json").exists():
+        return
+    REGISTRY_DIR.mkdir(parents=True, exist_ok=True)
+    password = secrets.token_hex(12)
+    htpasswd = _run(
+        "docker", "run", "--rm", "--entrypoint", "htpasswd", "httpd:2.4-alpine",
+        "-Bbn", REGISTRY_USER, password,
+    )  # fmt: skip
+    if htpasswd.returncode != 0:
+        raise RuntimeError(f"htpasswd failed: {htpasswd.stderr.strip()}")
+    (REGISTRY_DIR / "htpasswd").write_text(htpasswd.stdout.strip() + "\n")
+    (REGISTRY_DIR / "credentials.json").write_text(
+        json.dumps({"username": REGISTRY_USER, "password": password}) + "\n"
+    )
+    _run("docker", "rm", "--force", REGISTRY_CONTAINER)
+    started = _run(
+        "docker", "run", "--detach", "--name", REGISTRY_CONTAINER,
+        "--network", f"container:{NODE_CONTAINER}",
+        "--volume", f"{REGISTRY_DIR.resolve()}:/auth:ro",
+        "--env", "REGISTRY_AUTH=htpasswd",
+        "--env", "REGISTRY_AUTH_HTPASSWD_REALM=triage",
+        "--env", "REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd",
+        "registry:2",
+    )  # fmt: skip
+    if started.returncode != 0:
+        raise RuntimeError(f"registry failed to start: {started.stderr.strip()}")
+    time.sleep(3)
+
+
+def push_private_image(source: str, name: str) -> None:
+    """Copy a preloaded image into the private registry under a new name."""
+    repo_name, _, tag = name.rpartition(":")
+    listing = _run(
+        "docker", "exec", NODE_CONTAINER, "curl", "--silent",
+        "--user", f"{REGISTRY_USER}:{_registry_password()}",
+        f"http://{REGISTRY_HOST}/v2/{repo_name}/tags/list",
+    )  # fmt: skip
+    try:
+        if tag in (json.loads(listing.stdout or "{}").get("tags") or []):
+            return
+    except json.JSONDecodeError:
+        pass
+    ensure_image(source)
+    repository = source if "/" in source else f"library/{source}"
+    target = f"{REGISTRY_HOST}/{name}"
+    steps = [
+        ("ctr", "-n", "k8s.io", "images", "tag", "--force", f"docker.io/{repository}", target),
+        (
+            "ctr", "-n", "k8s.io", "images", "push", "--plain-http",
+            "--platform", "linux/arm64",
+            "--user", f"{REGISTRY_USER}:{_registry_password()}", target,
+        ),
+    ]  # fmt: skip
+    for step in steps:
+        result = _run("docker", "exec", NODE_CONTAINER, *step)
+        if result.returncode != 0:
+            raise RuntimeError(f"{' '.join(step[:5])} failed: {result.stderr.strip()}")
+
+
+def create_pull_secret(namespace: str, name: str, valid: bool) -> None:
+    """Create a registry pull secret. An invalid one stands in for a revoked secret."""
+    password = _registry_password() if valid else "revoked-in-rotation"
+    kubectl(
+        "create", "secret", "docker-registry", name,
+        "--namespace", namespace,
+        f"--docker-server={REGISTRY_HOST}",
+        f"--docker-username={REGISTRY_USER}",
+        f"--docker-password={password}",
+    )  # fmt: skip

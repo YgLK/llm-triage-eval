@@ -19,6 +19,9 @@ def test_scenarios_are_discovered() -> None:
         "service/selector-mismatch",
         "healthy/steady",
         "healthy/recent-rollout",
+        "runbook/region-code",
+        "runbook/pull-secret",
+        "hard/target-port",
     } <= ids
 
 
@@ -100,3 +103,42 @@ def test_healthy_control_cannot_describe_a_fault() -> None:
                 expected={"status": "no_fault"}, fix_check={}, reference_fix=[]
             )
         )
+
+
+def test_mapping_choices_set_linked_parameters_together() -> None:
+    raw = {
+        "params": {
+            "service": [
+                {"app": "billing", "region": "euc2-prod-b"},
+                {"app": "search", "region": "use1-prod-a"},
+            ]
+        }
+    }
+    pairs = {
+        (params["app"], params["region"])
+        for params in (draw_params(raw, seed) for seed in range(20))
+    }
+    assert pairs == {("billing", "euc2-prod-b"), ("search", "use1-prod-a")}
+
+
+def test_region_scenario_keeps_the_valid_code_out_of_the_faulty_cluster() -> None:
+    scenario = load_scenario(Path("scenarios/runbook/region-code"), 1)
+    region = scenario.params["region"]
+    # The healthy ConfigMap holds the code, and the injection overwrites it.
+    # Nothing else in the manifest may repeat it in clear text.
+    assert scenario.manifest.count(region) == 1
+    assert scenario.inject[0].body["data"]["REGION_CODE"] != region
+    assert region not in scenario.report
+
+
+def test_pull_secret_scenario_names_the_secret_only_on_the_service_account() -> None:
+    scenario = load_scenario(Path("scenarios/runbook/pull-secret"), 1)
+    secret = scenario.params["secret"]
+    documents = list(yaml.safe_load_all(scenario.manifest))
+    holders = [doc["kind"] for doc in documents if secret in yaml.safe_dump(doc)]
+    # The agent can't read ServiceAccounts, and the injection clears this one.
+    assert holders == ["ServiceAccount"]
+    assert scenario.inject[0].target.startswith("serviceaccount/")
+    assert scenario.pull_secrets.valid == (secret,)
+    assert scenario.pull_secrets.revoked == ("registry-credentials",)
+    assert secret not in scenario.report

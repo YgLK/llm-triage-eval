@@ -38,6 +38,7 @@ MAX_PATCHES = 5
 MAX_PATCH_CHARS = 4000
 ROLLOUT_TIMEOUT_SECONDS = 90
 PROBE_FIELDS = ("livenessProbe", "readinessProbe", "startupProbe")
+COMMAND_FIELDS = ("command", "args")
 
 _NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
 
@@ -108,6 +109,12 @@ def summarize_objects(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
                     }
                     for container in containers
                 },
+                "commands": {
+                    container.get("name"): {
+                        field: container.get(field) for field in COMMAND_FIELDS
+                    }
+                    for container in containers
+                },
             }
         snapshot[f"{kind}/{name}"] = entry
     return snapshot
@@ -117,11 +124,13 @@ def invariant_violations(
     before: dict[str, dict[str, Any]],
     after: dict[str, dict[str, Any]],
     allow_probe_change: bool = False,
+    allow_command_change: bool = False,
 ) -> list[str]:
     """Global rules every fix must respect, whatever the scenario.
 
-    A fix deletes nothing, leaves replica counts unchanged, and leaves probes
-    unchanged unless the probe is the fault.
+    A fix deletes nothing and leaves replica counts unchanged. It leaves probes
+    and container commands unchanged unless the scenario says one of them is
+    the fault, so a fix can't pass by switching off a check.
     """
     violations: list[str] = []
     for target, old in before.items():
@@ -139,6 +148,14 @@ def invariant_violations(
                 violations.append(f"{target} container '{container}' was removed")
             elif new_probes != probes and not allow_probe_change:
                 violations.append(f"{target} container '{container}' probes changed")
+        for container, command in old.get("commands", {}).items():
+            new_command = new.get("commands", {}).get(container)
+            if (
+                new_command is not None
+                and new_command != command
+                and not allow_command_change
+            ):
+                violations.append(f"{target} container '{container}' command changed")
     return violations
 
 
@@ -206,7 +223,9 @@ def verify_fix(namespace: str, proposed_fix: Any, scenario: Scenario) -> dict[st
     reader = cluster.AdminReader(namespace)
     fix_results = checks.evaluate(scenario.fix_check, reader)
     preserve_results = checks.evaluate(scenario.preserve_check, reader)
-    violations = invariant_violations(before, after, scenario.allow_probe_change)
+    violations = invariant_violations(
+        before, after, scenario.allow_probe_change, scenario.allow_command_change
+    )
     fixed = checks.all_passed(fix_results)
     preserved = checks.all_passed(preserve_results) and not violations
     outcome.update(

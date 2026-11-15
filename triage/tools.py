@@ -161,7 +161,7 @@ class ClusterTools:
             return f"error: API returned {exc.status} {exc.reason}: {_api_message(exc)}"
         except (TypeError, ValueError) as exc:
             return f"error: {exc}"
-        return _truncate(output)
+        return truncate(output)
 
     def _resolve(self, kind: str) -> tuple[str, Any, str]:
         plural = _ALIASES.get(kind.lower(), kind.lower())
@@ -243,7 +243,7 @@ def _api_message(exc: ApiException) -> str:
         return ""
 
 
-def _truncate(text: str) -> str:
+def truncate(text: str) -> str:
     if len(text) <= MAX_OUTPUT_CHARS:
         return text
     dropped = len(text) - MAX_OUTPUT_CHARS

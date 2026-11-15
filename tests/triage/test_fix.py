@@ -128,3 +128,24 @@ def test_removing_a_probe_counts_as_a_probe_change() -> None:
     assert invariant_violations(before, after) == [
         "deployment/checkout container 'web' probes changed"
     ]
+
+
+def test_rewriting_the_container_command_is_a_violation() -> None:
+    original = _deployment()
+    original["spec"]["template"]["spec"]["containers"][0]["command"] = [
+        "sh",
+        "-c",
+        "check && serve",
+    ]
+    rewritten = _deployment()
+    rewritten["spec"]["template"]["spec"]["containers"][0]["command"] = [
+        "sh",
+        "-c",
+        "serve",
+    ]
+    before = summarize_objects([original])
+    after = summarize_objects([rewritten])
+    assert invariant_violations(before, after) == [
+        "deployment/checkout container 'web' command changed"
+    ]
+    assert invariant_violations(before, after, allow_command_change=True) == []

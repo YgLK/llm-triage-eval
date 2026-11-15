@@ -54,7 +54,10 @@ SUBMIT_SCHEMA: dict[str, Any] = {
                     "items": {
                         "type": "object",
                         "properties": {
-                            "source": {"type": "string", "enum": ["cluster"]},
+                            "source": {
+                                "type": "string",
+                                "enum": ["cluster", "runbook"],
+                            },
                             "ref": {"type": "string"},
                             "quote": {
                                 "type": "string",

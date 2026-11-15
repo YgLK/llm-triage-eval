@@ -8,7 +8,7 @@ from typing import Any
 from triage.agent import submission_error
 from triage.harness import evidence_validity, score_diagnosis, summarize
 from triage.scenario import load_scenario
-from triage.tools import MAX_OUTPUT_CHARS, TOOL_SCHEMAS, _summary_line, _truncate
+from triage.tools import MAX_OUTPUT_CHARS, TOOL_SCHEMAS, _summary_line, truncate
 
 FAULT = load_scenario(Path("scenarios/image-pull/wrong-tag"), 1)
 CONTROL = load_scenario(Path("scenarios/healthy/steady"), 1)
@@ -120,9 +120,9 @@ def test_summary_reports_per_tier_and_keeps_invalid_runs_out_of_scores() -> None
 
 
 def test_truncate_marks_dropped_text() -> None:
-    assert _truncate("short") == "short"
+    assert truncate("short") == "short"
     long_text = "x" * (MAX_OUTPUT_CHARS + 25)
-    assert _truncate(long_text).endswith("[truncated 25 characters]")
+    assert truncate(long_text).endswith("[truncated 25 characters]")
 
 
 def test_pod_summary_shows_waiting_reason() -> None:
