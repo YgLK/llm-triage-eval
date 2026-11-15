@@ -53,7 +53,7 @@ class ValidatedPatch:
     body: dict[str, Any]
 
 
-def parse_patch(entry: Any) -> ValidatedPatch:
+def parse_patch(entry: Any, namespace: str | None = None) -> ValidatedPatch:
     """Check one proposed patch without touching the cluster.
 
     The target must be `kind/name` with an allowed kind and a plain object
@@ -86,8 +86,14 @@ def parse_patch(entry: Any) -> ValidatedPatch:
     if not isinstance(body, dict) or not body:
         raise PatchRejectedError("patch body must be a non-empty object")
     metadata = body.get("metadata")
-    if isinstance(metadata, dict) and ({"name", "namespace"} & metadata.keys()):
-        raise PatchRejectedError("patch must not change the object's name or namespace")
+    if isinstance(metadata, dict):
+        # Models often send the object's own name and namespace along with the
+        # change. That is harmless. A different value is an attempt to rename
+        # or move the object.
+        if metadata.get("name", name) != name:
+            raise PatchRejectedError("patch must not change the object's name")
+        if "namespace" in metadata and metadata["namespace"] != namespace:
+            raise PatchRejectedError("patch must not change the object's namespace")
     return ValidatedPatch(target=f"{canonical}/{name}", body=body)
 
 
@@ -190,7 +196,7 @@ def verify_fix(namespace: str, proposed_fix: Any, scenario: Scenario) -> dict[st
     patches: list[ValidatedPatch] = []
     for entry in entries:
         try:
-            patch = parse_patch(entry)
+            patch = parse_patch(entry, namespace)
             if cluster.AdminReader(namespace).get(patch.target) is None:
                 raise PatchRejectedError(
                     f"{patch.target} does not exist in the namespace"
@@ -216,7 +222,7 @@ def verify_fix(namespace: str, proposed_fix: Any, scenario: Scenario) -> dict[st
     # every fix is treated the same way.
     cluster.rollout_restart(namespace)
     outcome["rollouts_complete"] = cluster.wait_for_rollouts_complete(
-        namespace, ROLLOUT_TIMEOUT_SECONDS
+        namespace, ROLLOUT_TIMEOUT_SECONDS, scenario.ignore_rollouts
     )
     after = summarize_objects(cluster.list_fixable_objects(namespace))
 

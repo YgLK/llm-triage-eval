@@ -122,3 +122,39 @@ def test_wrong_target_port_is_invisible_to_the_rules() -> None:
     objects = _healthy()
     objects["services"][0]["spec"]["ports"] = [{"port": 80, "targetPort": 8080}]
     assert diagnose(objects)["status"] == "no_fault"
+
+
+def test_rules_blame_the_loudest_workload_whatever_the_report_says() -> None:
+    # The red-herring scenario: an unrelated exporter crash-loops while the
+    # real fault is a Service with no endpoints. Rules can't read the report,
+    # so the first rule that fires wins.
+    objects = _healthy()
+    objects["pods"].append(
+        _pod(
+            "report-exporter-x-1", waiting="CrashLoopBackOff", owner="report-exporter-x"
+        )
+    )
+    objects["replicasets"].append(_replica_set("report-exporter-x", "report-exporter"))
+    objects["endpointslices"] = [_slice(ready=False)]
+    result = diagnose(objects)
+    assert (result["category"], result["object"]) == (
+        "crash_loop",
+        "deployment/report-exporter",
+    )
+
+
+def test_crash_loop_is_detected_between_restarts() -> None:
+    # Right after a crash the container is `terminated`, not yet `waiting`.
+    objects = _healthy()
+    objects["pods"][0]["status"]["containerStatuses"] = [
+        {"restartCount": 2, "state": {"terminated": {"exitCode": 1}}}
+    ]
+    assert diagnose(objects)["category"] == "crash_loop"
+
+
+def test_one_clean_exit_is_not_a_crash_loop() -> None:
+    objects = _healthy()
+    objects["pods"][0]["status"]["containerStatuses"] = [
+        {"restartCount": 0, "state": {"terminated": {"exitCode": 0}}}
+    ]
+    assert diagnose(objects)["status"] == "no_fault"
