@@ -482,3 +482,30 @@ def create_pull_secret(namespace: str, name: str, valid: bool) -> None:
         f"--docker-username={REGISTRY_USER}",
         f"--docker-password={password}",
     )  # fmt: skip
+
+
+def list_for_rules(namespace: str) -> dict[str, list[dict[str, Any]]]:
+    """Objects the rule-based baseline reads, grouped by plural kind."""
+    kinds = (
+        "pods",
+        "deployments",
+        "replicasets",
+        "services",
+        "endpointslices",
+        "persistentvolumeclaims",
+    )
+    listing = json.loads(
+        kubectl("get", ",".join(kinds), "--namespace", namespace, "-o", "json")
+    )
+    plural = {
+        "Pod": "pods",
+        "Deployment": "deployments",
+        "ReplicaSet": "replicasets",
+        "Service": "services",
+        "EndpointSlice": "endpointslices",
+        "PersistentVolumeClaim": "persistentvolumeclaims",
+    }
+    grouped: dict[str, list[dict[str, Any]]] = {kind: [] for kind in kinds}
+    for item in listing["items"]:
+        grouped[plural[item["kind"]]].append(item)
+    return grouped

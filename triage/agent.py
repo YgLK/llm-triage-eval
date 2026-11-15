@@ -105,6 +105,13 @@ MAX_NUDGES = 2
 # calls were left lowered accuracy (see the wiki's incident triage decisions).
 BUDGET_WARNING_AT = 0
 MAX_OUTPUT_TOKENS = 4000
+TEXT_FALLBACK_PROMPT = (
+    "Your submit_diagnosis calls had no usable arguments. Reply with one JSON object "
+    "and nothing else, using these keys: status (fault_found, no_fault or unknown), "
+    "category, object (kind/name), evidence (a list of {source, ref, quote}) and "
+    "proposed_fix ({description, patches: [{target, patch}]}). Leave out category, "
+    "object and proposed_fix unless status is fault_found."
+)
 FINAL_PROMPT = (
     "Stop investigating and call submit_diagnosis now. Fill in status, and for a "
     "fault also category, object, evidence and proposed_fix, from what you have "
@@ -140,6 +147,9 @@ class AgentRun:
     diagnosis: dict[str, Any] | None
     tool_calls: int
     budget_exhausted: bool
+    # True when the diagnosis came from the plain-text fallback, after the
+    # model failed to submit usable tool-call arguments.
+    text_fallback: bool = False
 
 
 def _call_model(
@@ -197,6 +207,19 @@ def _call_model(
     return message
 
 
+def _parse_json_object(text: Any) -> Any:
+    """Pull the outermost JSON object out of a text reply, or return None."""
+    if not isinstance(text, str):
+        return None
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+
+
 def _request_body(
     model: str,
     messages: list[dict[str, Any]],
@@ -233,8 +256,12 @@ class _State:
     diagnosis: dict[str, Any] | None = None
     done: bool = False
 
+    text_fallback: bool = False
+
     def result(self) -> AgentRun:
-        return AgentRun(self.diagnosis, self.tool_calls_used, self.exhausted)
+        return AgentRun(
+            self.diagnosis, self.tool_calls_used, self.exhausted, self.text_fallback
+        )
 
 
 def _handle_call(
@@ -340,7 +367,7 @@ def run_agent(
             if not calls:
                 state.nudges += 1
                 if state.nudges > MAX_NUDGES:
-                    return state.result()
+                    break
                 state.submit_only = True
                 messages.append({"role": "user", "content": FINAL_PROMPT})
                 continue
@@ -364,9 +391,23 @@ def run_agent(
                     {"role": "tool", "tool_call_id": call["id"], "content": result}
                 )
             if state.done:
-                return state.result()
+                break
             note = _budget_message(state, max_tool_calls, budget_warning_at)
             if note:
                 trace({"type": "budget_note", "step": step, "content": note})
                 messages.append({"role": "user", "content": note})
+        # The model never produced usable tool-call arguments. Ask once for
+        # the same answer as plain text, which does not go through tool calling.
+        body = _request_body(model, messages, [], False, provider)
+        del body["tools"]
+        body["messages"] = [
+            *messages,
+            {"role": "user", "content": TEXT_FALLBACK_PROMPT},
+        ]
+        message = _call_model(http, base_url, api_key, body, -1, trace)
+        answer = _parse_json_object((message or {}).get("content"))
+        if submission_error(answer) is None:
+            state.diagnosis = answer
+            state.text_fallback = True
+            trace({"type": "diagnosis", "step": -1, "diagnosis": answer, "via": "text"})
     return state.result()
