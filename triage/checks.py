@@ -6,6 +6,7 @@ A check block maps a target (`kind/name`) to conditions:
       rollout_complete: true
     service/checkout:
       has_endpoints: true
+      target_port: 80
 """
 
 from __future__ import annotations
@@ -72,6 +73,39 @@ def _evaluate_condition(
             raise ValueError("has_endpoints only applies to a service")
         count = reader.ready_endpoint_count(name)
         return (count > 0) == bool(expected), f"ready_endpoints={count}"
+    if condition == "env":
+        # Literal env values that must still hold, such as a digest the
+        # service validates against. Stops a fix from rewriting the check.
+        actual = {
+            item.get("name"): item.get("value")
+            for container in obj.get("spec", {})
+            .get("template", {})
+            .get("spec", {})
+            .get("containers", [])
+            for item in container.get("env") or []
+        }
+        wrong = sorted(
+            name for name, value in expected.items() if actual.get(name) != value
+        )
+        return not wrong, f"env_changed={wrong}"
+    if condition in {"images", "pull_policy"}:
+        # Pin what a fix must not swap out, such as a private image for a
+        # public one or `Always` for a policy that skips the registry.
+        containers = (
+            obj.get("spec", {})
+            .get("template", {})
+            .get("spec", {})
+            .get("containers", [])
+        )
+        field = "image" if condition == "images" else "imagePullPolicy"
+        actual = [container.get(field) for container in containers]
+        wanted = list(expected) if condition == "images" else [expected] * len(actual)
+        return actual == wanted, f"{condition}={actual}"
+    if condition == "target_port":
+        ports = [
+            port.get("targetPort") for port in obj.get("spec", {}).get("ports", [])
+        ]
+        return ports == [expected], f"target_ports={ports}"
     raise ValueError(f"unknown check condition '{condition}'")
 
 

@@ -53,12 +53,32 @@ class Symptom(_Model):
     timeout_seconds: int = 120
 
 
+class PrivateImage(_Model):
+    """An image the harness copies into the password-protected registry."""
+
+    source: str
+    name: str
+
+
+class PullSecrets(_Model):
+    """Pull secrets the harness creates in the namespace before the app."""
+
+    valid: tuple[str, ...] = ()
+    # Present in the namespace but rejected by the registry.
+    revoked: tuple[str, ...] = ()
+
+
 class Scenario(_Model):
     id: str
     tier: Tier
     report: str
     preload_images: tuple[str, ...] = ()
+    private_images: tuple[PrivateImage, ...] = ()
+    pull_secrets: PullSecrets = PullSecrets()
     inject: tuple[Patch, ...] = ()
+    # Restart the Deployments after injecting, for faults in a ConfigMap that
+    # pods only read at startup.
+    restart_after_inject: bool = False
     expected: Expected
     symptom: Symptom
     fix_check: Checks = Field(default_factory=dict)
@@ -68,6 +88,8 @@ class Scenario(_Model):
     reference_fix: tuple[Patch, ...] = ()
     # True only when the probe itself is the fault.
     allow_probe_change: bool = False
+    # True only when the container command itself is the fault.
+    allow_command_change: bool = False
     # Filled in by load_scenario, not written in scenario.yaml.
     seed: int = 0
     params: dict[str, Any] = Field(default_factory=dict)
@@ -115,8 +137,13 @@ def draw_params(raw: dict[str, Any], seed: int) -> dict[str, Any]:
     params: dict[str, Any] = dict(raw.get("constants", {}))
     for name, choices in raw["params"].items():
         value = rng.choice(choices)
-        # A choice may refer to parameters drawn before it, such as "{app}-v2".
-        params[name] = render(value, params) if isinstance(value, str) else value
+        if isinstance(value, dict):
+            # A mapping sets several linked parameters in one draw, such as a
+            # service together with the value that belongs to it.
+            params.update(value)
+        else:
+            # A choice may refer to parameters drawn before it, such as "{app}-v2".
+            params[name] = render(value, params) if isinstance(value, str) else value
     return params
 
 

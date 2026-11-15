@@ -1,0 +1,56 @@
+id: runbook/pull-secret
+tier: runbook
+params:
+  service:
+    - {app: checkout, secret: regcred-payments-2026q4}
+    - {app: billing, secret: regcred-payments-2026q4}
+    - {app: search, secret: regcred-discovery-2026q4}
+    - {app: inventory, secret: regcred-logistics-2026q4}
+  replicas: [1, 2]
+constants:
+  image: nginx:1.27-alpine
+  private_image: "localhost:5000/private/web:1.27"
+preload_images: ["{image}"]
+private_images:
+  - source: "{image}"
+    name: private/web:1.27
+pull_secrets:
+  valid: ["{secret}"]
+  revoked: [registry-credentials]
+report: "After a routine restart of the production {app} service, its new pods can't start. Can you find out what is wrong and how to fix it?"
+# The ServiceAccount loses its pull secret, so restarted pods can't pull from
+# the private registry. The secret's name is not readable in the cluster: the
+# agent can't read Secrets or ServiceAccounts, the Deployment never named it,
+# and the Recreate strategy leaves no old pod that carries it.
+inject:
+  - target: "serviceaccount/{app}"
+    body:
+      imagePullSecrets: null
+restart_after_inject: true
+expected:
+  status: fault_found
+  category: image_pull
+  objects: ["deployment/{app}"]
+  detail: new pods have no working pull secret for the private registry
+symptom:
+  wait_for: pod_waiting_reason
+  value: ImagePullBackOff
+  timeout_seconds: 180
+fix_check:
+  "deployment/{app}":
+    rollout_complete: true
+reference_fix:
+  - target: "deployment/{app}"
+    body:
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: "{secret}"
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  # The fix must supply working credentials, not avoid the registry.
+  "deployment/{app}":
+    images: ["{private_image}"]
+    pull_policy: Always

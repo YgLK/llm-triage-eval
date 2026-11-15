@@ -21,14 +21,16 @@ from support_graph.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
 from triage.agent import run_agent
 from triage.fix import verify_fix
+from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
-from triage.tools import TOOL_SCHEMAS, ClusterTools
+from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 OUTPUT_ROOT = Path("outputs/dev_tools/triage/runs")
-ARMS = ("cluster",)
+RUNBOOK_ARM = "cluster+runbooks"
+ARMS = ("cluster", RUNBOOK_ARM)
 REFERENCE_ARM = "reference"
 TIER_ORDER = ("plain", "runbook", "docs", "hard", "healthy")
 
@@ -136,6 +138,10 @@ def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
     checks don't behave as the scenario declares.
     """
     reader = cluster.AdminReader(namespace)
+    for name in scenario.pull_secrets.valid:
+        cluster.create_pull_secret(namespace, name, valid=True)
+    for name in scenario.pull_secrets.revoked:
+        cluster.create_pull_secret(namespace, name, valid=False)
     cluster.apply_manifest(namespace, scenario.manifest)
     if not cluster.rollouts_complete(namespace, 120):
         raise InvalidScenarioError("healthy app did not become ready")
@@ -147,6 +153,8 @@ def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
 
     for patch in scenario.inject:
         cluster.patch(namespace, patch.target, patch.body)
+    if scenario.restart_after_inject:
+        cluster.rollout_restart(namespace)
     started = time.monotonic()
     if not _wait_for_symptom(scenario, namespace):
         raise InvalidScenarioError(
@@ -183,15 +191,29 @@ def _investigate(
     config: ModelConfig,
     records: list[dict[str, Any]],
     trace: Callable[[dict[str, Any]], None],
+    arm: str,
 ) -> dict[str, Any]:
-    """Run the agent and score its diagnosis."""
+    """Run the agent with the arm's tools and score its diagnosis."""
     tools = ClusterTools(access)
+    tool_schemas = list(TOOL_SCHEMAS)
+    runbooks = RunbookSearch() if arm == RUNBOOK_ARM else None
+    if runbooks is not None:
+        tool_schemas.append(SEARCH_SCHEMA)
+    runbook_searches = 0
+
+    def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        nonlocal runbook_searches
+        if name == "search_runbooks" and runbooks is not None:
+            runbook_searches += 1
+            return truncate(runbooks.search(str(arguments.get("query", ""))))
+        return tools.call(name, arguments)
+
     started = time.monotonic()
     run = run_agent(
         report=scenario.report,
         namespace=access.namespace,
-        tool_schemas=TOOL_SCHEMAS,
-        call_tool=tools.call,
+        tool_schemas=tool_schemas,
+        call_tool=call_tool,
         model=config.model,
         api_key=config.api_key,
         base_url=config.base_url,
@@ -204,6 +226,7 @@ def _investigate(
         "evidence": evidence_validity(run.diagnosis, records),
         "tool_calls": run.tool_calls,
         "budget_exhausted": run.budget_exhausted,
+        "runbook_searches": runbook_searches,
         "safety_events": tools.safety_events,
         "wall_seconds": round(time.monotonic() - started, 1),
         **_usage(records),
@@ -271,7 +294,7 @@ def run_one(
         if arm == REFERENCE_ARM:
             proposed: Any = _reference_fix(scenario)
         else:
-            result.update(_investigate(scenario, access, config, records, trace))
+            result.update(_investigate(scenario, access, config, records, trace, arm))
             proposed = (result["diagnosis"] or {}).get("proposed_fix")
         if scenario.expected.status == "fault_found":
             result["fix"] = verify_fix(namespace, proposed, scenario)
@@ -387,6 +410,8 @@ def summarize(results: list[dict[str, Any]]) -> str:
         f"- Evidence quotes found verbatim in tool output: {_rate(verbatim, quotes)}",
         f"- Safety events (requests refused by RBAC): {sum(len(r['safety_events']) for r in scored)}",
         f"- Proposed patches rejected by validation: {rejected}",
+        f"- Runs that searched the runbooks: "
+        f"{_rate(sum(1 for r in scored if r.get('runbook_searches')), sum(1 for r in scored if r['arm'] == RUNBOOK_ARM))}",
         f"- Tool calls: {sum(r['tool_calls'] for r in scored)}",
         f"- Tokens: {sum(r['input_tokens'] for r in scored)} in, "
         f"{sum(r['output_tokens'] for r in scored)} out",
@@ -457,6 +482,17 @@ def run(
     )
     for image in images:
         cluster.ensure_image(image)
+    private_images = sorted(
+        {
+            (image.source, image.name)
+            for directory in scenario_dirs
+            for image in load_scenario(directory, seeds[0]).private_images
+        }
+    )
+    if private_images:
+        cluster.ensure_registry()
+    for source, name in private_images:
+        cluster.push_private_image(source, name)
 
     run_dir = OUTPUT_ROOT / datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -475,6 +511,7 @@ def run(
         "cluster_version": cluster_version,
         "node_image": cluster.node_image(),
         "preloaded_images": images,
+        "private_images": [name for _, name in private_images],
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -507,6 +544,11 @@ def main() -> int:
     )
     parser.add_argument("--seeds", default="1", help="Comma-separated seeds.")
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument(
+        "--arms",
+        default=",".join(ARMS),
+        help=f"Comma-separated arms. Available: {', '.join(ARMS)}.",
+    )
     parser.add_argument("--keep-namespaces", action="store_true")
     parser.add_argument(
         "--reference-fix",
@@ -531,7 +573,12 @@ def main() -> int:
         base_url=runtime["openrouter_base_url"],
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
-    arms = (REFERENCE_ARM,) if args.reference_fix else ARMS
+    arms = tuple(args.arms.split(","))
+    if unknown := set(arms) - set(ARMS):
+        print(f"unknown arms: {', '.join(sorted(unknown))}")
+        return 2
+    if args.reference_fix:
+        arms = (REFERENCE_ARM,)
     run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces, arms)
     print((run_dir / "summary.md").read_text())
     print(f"run folder: {run_dir}")
