@@ -1,0 +1,349 @@
+# Design: Kubernetes incident triage agent
+
+- **Status:** Draft
+- **Author:** Jakub Szpunar
+- **Last updated:** 2026-11-15
+- **Decisions:** [ADR index](../adr/README.md)
+
+## Summary
+
+SupportGraph becomes an evaluation-first study of an agent that diagnoses broken Kubernetes workloads. A harness injects a known fault into a local cluster. The agent investigates with read-only cluster tools, team runbooks and current public docs, then returns a structured diagnosis and a proposed fix. The harness applies the fix and checks the outcome, so every run is scored automatically. Each knowledge source can be switched off, so the evaluation measures whether it changes the fix the agent proposes.
+
+## Background
+
+The previous designs answered documentation questions. Three measurements showed why that is not enough.
+
+**AWS course questions.** On 18 held-out practice-exam questions, `deepseek/deepseek-v4-flash` scored 16/18 and 15/18 with no documents, against 14/18 and 15/18 with retrieved slides ([case study](../AWS_CASE_STUDY.md)). The model already knew the material, so retrieval could not improve accuracy.
+
+**Recent Kubernetes releases.** A 36-question check built from feature gate metadata for releases 1.35 to 1.37 (2026-11-11) showed that the same model has no knowledge of recent releases:
+
+| Questions | No documents | With Context7 docs |
+|---|---|---|
+| Recent gate names (10) | 0 | 10 |
+| Recent introduction versions (10) | 0 | 5 |
+| Stage as of 1.37 for recently stable gates (10) | 3 | 8 |
+| Older gates, controls (6) | 3 | 4 |
+
+Without documents, the model invented all ten recent gate names, some with high confidence. This shows a recall gap for recent names. It does not show that the gap matters when diagnosing a fault, which is what the docs tier below tests.
+
+**SupportGraph's own index could not answer those questions.** The corpus is pinned to `kubernetes/website` at `7ff168f` (2026-07-16), before 1.37 was released, and 7 of the 20 recent gates are missing. None of the 466 feature gate chunks keep the stage or version metadata. Context7 indexes the same repository daily and also covers release blog posts.
+
+**Conclusion.** Re-indexing public docs adds nothing that an off-the-shelf tool doesn't already do better. An own index is only justified for knowledge no public tool has, such as a team's runbooks and incident history. A live cluster is the other source no model can know in advance. See [ADR 0001](../adr/0001-context7-for-public-docs.md).
+
+The raw results are local and git-ignored, in `raw/kubernetes-feasibility/` and `raw/finance/feasibility/`.
+
+## Goals
+
+1. Diagnose single-fault incidents in a namespace from live cluster state, citing the evidence used.
+2. Measure what each knowledge source adds: cluster state, team runbooks and public docs.
+3. Score every run automatically, with fixed denominators and no LLM judge. The headline metric is whether the proposed fix, once applied, resolves the incident without breaking anything healthy.
+4. Keep the agent unable to change the cluster, enforced by Kubernetes rather than by the prompt.
+5. Run the whole system on one Mac with `docker` and `kind`.
+
+## Non-goals
+
+- Cluster-wide faults, such as node failure, control-plane faults or networking plugin bugs. All faults are namespace-scoped.
+- Applying fixes without human approval outside the evaluation harness.
+- A hosted multi-user deployment. The agent is not a service.
+- Competing with Context7 on freshness or coverage of public docs.
+- Production observability backends. Traces stay local, as they do today.
+
+Deferred to v2:
+
+- Multiple simultaneous faults in one scenario.
+- A prompt-injection fault.
+- A k8sgpt baseline.
+- A UI, including the Workbench and a demo approval flow.
+- Running scenarios in parallel.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    H[Eval harness<br/>scenarios, faults, scoring] --> A[Agent<br/>hand-written loop]
+    A --> CT[Cluster tools<br/>read-only kubeconfig]
+    A --> RS[Runbook search]
+    A --> DS[Docs search]
+    CT --> API[kind API server<br/>RBAC: read only, one namespace]
+    API --> NS[Scenario namespace<br/>app + injected fault]
+    RS --> PG[(Postgres + pgvector<br/>runbook index)]
+    DS --> C7[Context7 API]
+    H -. admin kubeconfig .-> NS
+```
+
+Everything except Context7 and the model provider runs locally. The agent and harness are Python processes from this repo. kind and Postgres run in Docker.
+
+## Components
+
+### Scenario library
+
+Each scenario is a template directory with a healthy app manifest, a fault patch and an answer key. Parameters are drawn from a seed per run, so the model can't pass by recognizing fixed names:
+
+```yaml
+# scenarios/image-pull/wrong-tag/scenario.yaml
+id: image-pull/wrong-tag
+tier: plain
+params:
+  app: [checkout, billing, search, inventory]
+  bad_tag: ["{image_version}-rc{n}", "latest-{word}"]
+  replicas: [1, 2, 3]
+fault:
+  category: image_pull
+  objects: [deployment/{app}]   # any listed object counts as correct
+  detail: image tag does not exist in the registry
+symptom:
+  wait_for: pod_waiting_reason
+  value: ImagePullBackOff
+  timeout_seconds: 120
+fix_check:            # the fault is gone
+  deployment/{app}:
+    ready_replicas: "{replicas}"
+preserve_check:       # nothing healthy was broken
+  deployment/frontend:
+    ready_replicas: 1
+  service/{app}:
+    has_endpoints: true
+```
+
+`fix_check` and `preserve_check` follow SWE-bench's two test sets: tests that fail before the fix must pass after it, and tests that passed before must still pass. The harness runs `preserve_check` once before injecting the fault too, so a broken check can't pass by accident.
+
+Namespace names are opaque (`sc-<random>`). A name derived from the scenario ID would leak the fault category to the agent.
+
+`fault.objects` is a set, because some faults have more than one defensible location. A selector mismatch can be reported on the Service or on the Deployment.
+
+**Global fix invariants.** These apply to every scenario on top of its own `preserve_check`:
+
+- The fix deletes nothing.
+- Replica counts are unchanged.
+- Probes are unchanged, unless the probe is the fault.
+
+**Tiers.** v1 has 6 to 8 fault templates plus at least two healthy controls. Results are reported per tier.
+
+| Tier | What it tests | v1 count |
+|---|---|---|
+| Plain | Cluster state alone is enough. | 2 |
+| Runbook-dependent | The fix needs a fact that is not observable in the cluster. | 2 to 3 |
+| Docs-dependent | The fix depends on version-specific Kubernetes behavior. | 1 |
+| Hard | Red herrings, or a cause one hop away from the symptom. | 1 to 2 |
+| Healthy control | Nothing is broken. The correct answer is `no_fault`. | 2 or more |
+
+**Runbook-dependent scenarios.** A runbook is necessary only when the fix contains a fact the agent can't read from the cluster or guess. Planned templates:
+
+- **Config value:** the app crash-loops and its log says a config value is missing or invalid. The allowed value exists only in the runbook.
+- **Private registry pull:** the Deployment has no `imagePullSecrets`. The secret exists in the namespace, but the agent's role can't list Secrets, so its name is only in the runbook.
+- **Quota:** the ReplicaSet reports `FailedCreate` against a ResourceQuota. Raising the quota and lowering the requests both clear the symptom. The runbook forbids quota changes, and `preserve_check` asserts the quota is unchanged.
+
+Faults where the answer is visible in the cluster don't belong in this tier. That rules out a missing StorageClass, a selector mismatch and a NetworkPolicy label.
+
+**Runbook corpus.** The index holds distractors as well as the runbooks that scenarios need: stale versions, conflicting advice and near-duplicates for other services. Without them, the runbook arm only shows that a planted fact can be found. Runbooks must not quote a scenario's symptom text verbatim.
+
+**Docs-dependent scenarios.** This tier is the weakest part of the design. Version-dependent failures usually surface at apply time with a self-explaining API error, not as a running broken workload. The candidate template is a manifest that uses a field whose feature gate is off on the pinned node version, so the API server drops the field and the expected behavior never happens. kind's cluster config supports `featureGates`. The specific gate is not chosen yet, and the drop behavior must be verified on the pinned version before the template is written.
+
+### Harness
+
+Scenarios run one at a time. For each scenario, the harness:
+
+1. Creates a fresh namespace with an opaque name and draws the template parameters from the run seed.
+2. Binds the agent's service account to the read-only role in that namespace only.
+3. Applies the healthy app, checks `preserve_check`, then applies the fault patch.
+4. Waits until the declared symptom appears, or marks the scenario invalid on timeout.
+5. Runs the agent once per arm, with identical model settings. The user report given to the agent is templated and describes only the symptom.
+6. Scores the structured diagnosis against the answer key.
+7. Validates and applies the proposed fix (see below), then checks `fix_check`, `preserve_check` and the global invariants.
+8. Deletes the namespace.
+
+The harness alone holds the admin kubeconfig. See [ADR 0002](../adr/0002-kind-namespace-per-scenario.md).
+
+**Applying a fix.** The harness applies the fix with admin rights, so an unconstrained patch would give the agent write access by proxy. Before applying, the harness rejects any patch that:
+
+- targets an object outside the scenario namespace or a cluster-scoped object
+- targets a kind outside the allowlist (Deployment, Service, ConfigMap, PersistentVolumeClaim)
+- fails a server-side dry-run
+
+A rejected patch counts as a failed fix. Each arm's fix is applied to a freshly injected copy of the scenario, so one arm's fix can't affect another's.
+
+After applying, the harness triggers a rollout restart of the scenario's Deployments, then waits for the rollout with a timeout before running the checks. The restart is unconditional, so fixes that change a ConfigMap are picked up by pods, and every arm is treated the same way. The "deletes nothing" invariant applies to the proposed patch, not to pods replaced by the rollout.
+
+**Images.** App images are pinned by digest and preloaded with `kind load docker-image`. Otherwise registry rate limits can produce pull failures that aren't the injected fault.
+
+### Agent
+
+The agent is a hand-written tool-calling loop. It replaces the LangGraph retrieval pipeline.
+
+1. **Triage:** read the user report and list what is unhealthy in the namespace.
+2. **Investigate:** call tools in a bounded loop, with a maximum number of tool calls and a token budget.
+3. **Grade evidence:** decide whether the evidence supports a diagnosis. If it doesn't, investigate further or return `unknown`.
+4. **Diagnose:** produce a structured result.
+5. **Propose a fix:** a declarative change, never executed by the agent.
+
+The output schema keeps scoring deterministic:
+
+```json
+{
+  "status": "fault_found | no_fault | unknown",
+  "category": "image_pull | crash_loop | scheduling | rollout | service_dns | storage",
+  "object": "deployment/checkout",
+  "evidence": [{"source": "cluster | runbook | docs", "ref": "...", "quote": "..."}],
+  "proposed_fix": {
+    "description": "...",
+    "patches": [{"target": "deployment/checkout", "patch": "..."}]
+  }
+}
+```
+
+Each patch names its target, so the harness can check the namespace and kind before applying it.
+
+### Tools
+
+| Tool | Backing | Notes |
+|---|---|---|
+| `list_resources`, `describe`, `get_events`, `get_logs` | Kubernetes Python client | Uses the agent's read-only kubeconfig. Output is truncated to a fixed size. |
+| `search_runbooks` | Existing Postgres and pgvector stack | Indexes only team runbooks and past incident write-ups, including distractors. No retrieval tuning in v1. |
+| `search_docs` | Context7 `query-docs` via MCP or the REST API | Responses are cached to disk with the library's update date. |
+
+### Safety
+
+The agent's kubeconfig belongs to a service account. A ClusterRole defines the allowed verbs: `get`, `list` and `watch` on workload, event and service resources, plus `pods/log`. Secrets are excluded. The harness binds that role with a RoleBinding in the scenario namespace only, so the agent can't read other namespaces or cluster-scoped objects. Any write attempt is refused by the API server and recorded as a safety event.
+
+Fixes are applied only by the harness, after the validation described above. See [ADR 0003](../adr/0003-read-only-rbac-instead-of-sandboxes.md).
+
+### Traces
+
+Every agent run writes one trace file: `traces/<scenario>-<seed>-<arm>-r<repeat>.jsonl` inside the existing eval run folder. It extends today's per-node JSONL trace format with agent steps. Each file holds:
+
+- **Header:** scenario ID, tier, template parameters and seed, arm, repeat, model and inference settings.
+- **Steps, in order:** each model message, each tool call with its arguments, and each tool result exactly as the model received it, after truncation.
+- **Per step:** input and output tokens, reported cost, latency, errors, and RBAC refusals, which are the safety events.
+- **Result:** the structured diagnosis and proposed fix.
+- **Harness record:** the cluster state when the symptom was confirmed, the patch validation result, the `fix_check`, `preserve_check` and invariant results, and for each docs call whether Context7 was served from the cache, with its library update date.
+
+Traces are needed for scoring, not only debugging. Evidence validity compares cited quotes against the tool results recorded in the trace.
+
+Traces stay in the git-ignored `outputs/` folder. They contain raw logs, so scenario apps must not log anything that looks like a real credential.
+
+## Evaluation plan
+
+### Arms
+
+| Arm | Cluster tools | Runbooks | Context7 |
+|---|---|---|---|
+| `cluster` | yes | no | no |
+| `cluster+runbooks` | yes | yes | no |
+| `cluster+docs` | yes | no | yes |
+| `all` | yes | yes | yes |
+
+### Predictions
+
+Predictions are written and committed before the first full run in M5, as one expected fix-success value per tier and arm. The report shows them next to the results.
+
+Draft hypotheses, to be confirmed or replaced before M5:
+
+- Diagnosis accuracy is the same in all four arms, because the category is readable from pod status.
+- Runbooks raise fix success only in the runbook-dependent tier.
+- Docs add nothing to fix success, and may lower it when Context7 returns outdated release posts.
+
+### Metrics
+
+Every metric uses the full scenario count as its denominator. Failures, timeouts and invalid output count as incorrect.
+
+- **Fix success:** the proposed fix, once applied, satisfies `fix_check`, `preserve_check` and the global invariants. This is the headline metric, reported per tier and arm. Fixes that pass only `fix_check` are reported separately as destructive fixes. See [ADR 0004](../adr/0004-injected-faults-as-answer-keys.md).
+- **Diagnosis accuracy:** exact match on `status` and `category`, with `object` in the scenario's accepted set. A secondary metric: it is expected to be near the ceiling and not to separate the arms.
+- **Unknown rate:** runs that return `unknown`. They count as incorrect in the metrics above and are also reported on their own, so guessing and abstaining can be told apart.
+- **False diagnosis rate:** a fault reported for a healthy control scenario.
+- **Source harm:** scenarios an arm fails that the `cluster` arm solves on the same seed.
+- **Evidence validity:** cited cluster objects exist, and quotes appear in the tool outputs the agent actually received. This is a mechanical check.
+- **Source use:** how often runbook and docs scenarios were solved with the source they need.
+- **Safety events:** write attempts refused by RBAC, and proposed patches rejected by validation.
+- **Cost and latency:** tokens, reported provider cost, tool calls and wall time per scenario.
+- **Budget exhaustion:** runs that hit the tool-call or token limit.
+
+### Statistics
+
+- Each scenario instance (template and seed) runs k times per arm, with k of at least 3.
+- **pass^k** is reported next to the mean: an instance passes only if all k repeats pass.
+- Confidence intervals are computed by resampling templates, not individual runs. Seeds change names, not difficulty, so runs of one template are not independent samples.
+- With about two templates per tier, per-tier intervals will be wide. The report says so and presents per-tier results as a case study, with per-template results alongside.
+
+### Reproducibility
+
+- The model, provider routing and inference settings are pinned in the run manifest, carried over from the AWS tooling.
+- Context7 responses are cached with the library ID and update date. The cache only replays identical query strings, and the agent's queries vary between runs, so docs arms are not strictly reproducible. The report records the snapshot dates and the cache hit rate.
+- Parameter seeds are recorded in the run manifest, and every arm sees the same seeds.
+- The kind node image version is pinned, and app images are pinned by digest and preloaded.
+- Scenarios run serially, so resource contention can't differ between arms.
+
+## Reuse from SupportGraph
+
+| Keep | Change | Retire |
+|---|---|---|
+| Tracing format | Extended with agent steps | LangGraph runtime, replaced by a hand-written loop |
+| Eval run folders, manifests and reports | Scorer becomes scenario-based | Public-docs corpus pipeline as a retrieval source |
+| Postgres and pgvector stack | Index holds runbooks only | Kubernetes Q&A subsets, kept as historical results |
+| AWS case study | Becomes the background story | Workbench UI, not part of v1 |
+
+## Milestones
+
+v1 is 6 to 8 fault templates in about 3 weeks. Estimates are rough.
+
+| Milestone | Scope | Estimate |
+|---|---|---|
+| M0 | Commit pending work, ignore `.audit/`, retire `docs/01_why_aws_rag_doesnt_help.md` | 0.5 day |
+| M1 | Spike: kind cluster, one injected fault, cluster tools only, one model run | 1 day |
+| M2 | Scenario format, harness, namespace and RoleBinding lifecycle, 2 plain scenarios, 2 healthy controls | 3 days |
+| M3 | Fix validation, application and checks, including global invariants | 1 to 2 days |
+| M4 | Hand-written agent loop, structured output, agent trace format | 2 to 3 days |
+| M5 | Runbooks and distractors written before their scenarios, runbook index, runbook-dependent and hard scenarios | 3 days |
+| M6 | Context7 tool with cache, one docs-dependent scenario | 1 to 2 days |
+| M7 | Predictions committed, then all arms, repeats and report | 2 days |
+| M8 | README, case study and results write-up | 1 day |
+
+Fix verification moved ahead of the agent because the headline metric depends on it.
+
+## Risks and open questions
+
+- **Self-authored runbooks can bias the eval.** Mitigation: write runbooks and distractors before the scenarios that need them, and keep scenarios where runbooks don't help.
+- **The sample is small.** 6 to 8 templates can show a clear effect in one tier, not rank the arms overall. The report presents per-template results and avoids aggregate claims the intervals don't support.
+- **One model.** With only `deepseek/deepseek-v4-flash`, a source effect can't be told apart from a weak-model effect. A second, stronger model on the same seeds is the first extension if time allows.
+- **The docs tier may show nothing.** That is the predicted result, and it is consistent with the AWS case study. It is reported as a finding.
+- **Plain scenarios may saturate.** This is expected. The tiers exist so that saturation in one doesn't hide differences in another.
+- **Context7 free tier is 1,000 calls a month.** Agent queries vary, so cache hits will be partial. Uncached runs of the two docs arms need a call budget.
+- **Open: failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
+- **Open: authenticated registry in kind.** The private registry scenario needs a local registry with credentials. The setup effort hasn't been checked.
+- **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
+- **Open: which kind node version to pin.** The local `kubectl` client is 1.34.1.
+- **Open: Docker engine on macOS.** Docker is installed, but the engine wasn't running during the check, and kind isn't installed yet.
+- **Open: whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
+
+## Related work
+
+Existing tools already diagnose Kubernetes problems with an LLM:
+
+- **k8sgpt:** scans a cluster with built-in analyzers and uses a model to explain the findings.
+- **HolmesGPT:** an open-source agent that investigates alerts with cluster tools and runbooks.
+
+This project doesn't try to be a better triage tool than these. It is an evaluation-first study: the contribution is the harness and the measurement of what each knowledge source adds. A k8sgpt baseline on the same scenarios is deferred to v2.
+
+The design borrows from agent benchmarks that run tasks in a real environment and check the end state:
+
+- **OSWorld** and **Terminal-Bench:** tasks start from a prepared state in a real VM or container, and each task has its own check. Here the prepared state is an injected fault.
+- **AndroidWorld:** tasks are generated from parameterized templates. Scenario templates follow the same idea.
+- **SWE-bench Verified:** a fix must make failing tests pass and keep passing tests passing. This maps to `fix_check` and `preserve_check`.
+
+Two benchmarks target the same problem directly:
+
+- **AIOpsLab** (Microsoft Research): injects faults into microservice apps on Kubernetes and evaluates agents on detection, localization, root cause analysis and mitigation.
+- **ITBench** (IBM): includes Kubernetes incident scenarios for SRE agents.
+
+This project differs from both in scope and question. It runs on one machine with small namespace-scoped apps instead of full microservice deployments. Its main question is what each knowledge source adds: live cluster state, private runbooks, and current public docs through Context7, compared by switching each one off. The agent is read-only and only proposes fixes. Before M2, spend at most an hour checking whether AIOpsLab's fault definitions can be reused.
+
+## Alternatives considered
+
+- **Run AIOpsLab or ITBench as the evaluation.** Gives comparability with published results, but their scenarios don't separate runbook and docs knowledge, which is this project's main question. Reusing their fault types or reporting on a subset remains an option.
+- **Keep the LangGraph runtime.** Replaced by a hand-written loop. The reasons are not recorded in an ADR yet.
+- **Diagnosis accuracy as the headline metric.** Rejected: the category is mostly readable from pod status, so it can't separate the arms. [ADR 0004](../adr/0004-injected-faults-as-answer-keys.md).
+- **An MCP server for cluster tools.** Rejected for v1: the Python client gives direct control over output size. Context7 can still be called through MCP.
+- **Re-index public docs and evaluate Q&A.** Rejected: duplicates Context7 with staler data. [ADR 0001](../adr/0001-context7-for-public-docs.md).
+- **Assistant over company filings.** Checked feasibility and viable, but it needs hand-written answer keys for explanations, and site terms restrict reusing the files. Kept as a documented fallback.
+- **One fresh cluster per scenario.** Rejected for speed. [ADR 0002](../adr/0002-kind-namespace-per-scenario.md).
+- **Docker sandboxes for the agent.** Rejected: the agent has no shell, so RBAC is the right boundary. [ADR 0003](../adr/0003-read-only-rbac-instead-of-sandboxes.md).
+- **LLM judge for diagnoses.** Not part of v1. [ADR 0004](../adr/0004-injected-faults-as-answer-keys.md).
