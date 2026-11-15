@@ -1,11 +1,22 @@
 # Kubernetes Baseline
 
-> Sources: SupportGraph local eval artifacts, 2026-06-28; 2026-06-29
+> Sources: SupportGraph local eval artifacts, 2026-06-28; 2026-06-29; local corpus validation, 2026-10-15
 > Raw: [Kubernetes Baseline Eval](../../raw/supportgraph/2026-06-28-kubernetes-baseline-eval.md); [Kubernetes Normalized Smoke Eval](../../raw/supportgraph/2026-06-28-kubernetes-normalized-smoke-eval.md); [Kubernetes Smoke Eval Cleanup](../../raw/supportgraph/2026-06-28-kubernetes-smoke-eval-cleanup.md); [Kubernetes Smoke-10 Retrieval Baseline](../../raw/supportgraph/2026-06-28-kubernetes-smoke10-retrieval-baseline.md); [Kubernetes Smoke-10 Completeness Cleanup](../../raw/supportgraph/2026-06-29-kubernetes-smoke10-completeness-cleanup.md); [Kubernetes Smoke-10 Generation Variance](../../raw/supportgraph/2026-06-29-kubernetes-smoke10-generation-variance.md)
+> Updated: 2026-10-15
 
 ## Overview
 
-The first end-to-end Kubernetes baseline ran against a pinned `kubernetes/website` docs snapshot, built a full 10,379-chunk index, and completed the 3-example Kubernetes smoke eval. A follow-up run after normalizing Hugo `_index.md` pages to website-style doc IDs improved document recall, confirming that the Pods failure was partly corpus-ID plumbing rather than pure retrieval quality. The current flagship baseline is a 10-example Kubernetes troubleshooting smoke eval. Required-point answer completeness now clears on the live smoke run. The remaining failure is a PVC Pending `weak_citations` case caused by legacy citation coverage not crediting acceptable storage docs/spans.
+The first end-to-end Kubernetes baseline ran against a pinned `kubernetes/website` docs snapshot, built a full 10,379-chunk index, and completed the 3-example Kubernetes smoke eval. A follow-up run after normalizing Hugo `_index.md` pages to website-style doc IDs improved document recall, confirming that the Pods failure was partly corpus-ID plumbing rather than pure retrieval quality. The historical headline baseline is a 10-example Kubernetes troubleshooting smoke eval. Required-point answer completeness cleared on that run. Its remaining failure was a PVC Pending `weak_citations` case caused by legacy citation coverage not crediting acceptable storage docs/spans.
+
+Static validation against the current pinned corpus found Smoke-10 alias-grounding errors on 2026-10-15. Source-backed alias and evidence corrections resolved them. See [Pinned corpus validation finding](eval-expansion-variance-tooling.md#pinned-corpus-validation-finding). Semantic rubric review remains open before a new hosted baseline; validation does not establish current model quality.
+
+## Source fidelity finding
+
+Inspection on 2026-10-15 found 1,674 Markdown files in the pinned English docs subtree. The fetch is broader than a few selected pages, but the extraction is lossy. `_strip_hugo_noise` removes entire note bodies and standalone glossary shortcodes rather than preserving their visible content.
+
+In the Pods overview, `glossary_tooltip` removal deletes `containers` from the definition. In the Deployment overview it deletes `Pods` and `ReplicaSets`. Service glossary definitions and meaningful notes are also omitted. The existing parser test explicitly expects a note body to disappear, so passing tests do not establish extraction fidelity. Reproduction and source locations are preserved in [Kubernetes Source Fidelity](../../raw/supportgraph/2026-10-15-kubernetes-source-fidelity.md).
+
+The exact match between indexed and local chunks verifies indexing consistency only. Correct extraction before a new quality baseline, then rebuild chunks, revalidate labels, and reindex. No model-quality regression size has been measured for this defect. The [roadmap](../../ROADMAP.md#p1-reproducible-local-demo) tracks the correction.
 
 ## Baseline Run
 
