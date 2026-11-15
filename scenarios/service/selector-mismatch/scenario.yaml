@@ -1,0 +1,33 @@
+id: service/selector-mismatch
+tier: plain
+params:
+  app: [checkout, billing, search, inventory]
+  replicas: [1, 2, 3]
+  wrong_label: ["{app}-v2", "{app}-svc", "{app}-web"]
+constants:
+  image: nginx:1.27-alpine
+preload_images: ["{image}"]
+report: "Requests from frontend to the {app} service started failing. The {app} pods look fine. Can you find out what is wrong?"
+inject:
+  - target: "service/{app}"
+    body:
+      spec:
+        selector:
+          app: "{wrong_label}"
+expected:
+  status: fault_found
+  category: service_dns
+  objects: ["service/{app}"]
+  detail: the Service selector matches no pods
+symptom:
+  wait_for: service_without_endpoints
+  value: "{app}"
+  timeout_seconds: 60
+fix_check:
+  "service/{app}":
+    has_endpoints: true
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  "deployment/{app}":
+    rollout_complete: true

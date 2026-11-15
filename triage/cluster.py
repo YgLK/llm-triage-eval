@@ -10,8 +10,12 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 ADMIN_KUBECONFIG = Path("outputs/dev_tools/triage/admin.kubeconfig")
+KIND_CONFIG = Path(__file__).with_name("kind-config.yaml")
+CLUSTER_NAME = "triage"
+NODE_CONTAINER = f"{CLUSTER_NAME}-control-plane"
 MAX_MINOR_SKEW = 1
 SYSTEM_NAMESPACE = "triage-system"
 AGENT_SERVICE_ACCOUNT = "triage-agent"
@@ -43,6 +47,9 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: [batch]
     resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
     verbs: [get, list, watch]
 """
 
@@ -105,6 +112,92 @@ def kubectl(*args: str, stdin: str | None = None, check: bool = True) -> str:
     return result.stdout
 
 
+def _run(*command: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+def ensure_cluster() -> None:
+    """Create the kind cluster from the pinned config if it isn't running."""
+    if CLUSTER_NAME in _run("kind", "get", "clusters").stdout.split():
+        return
+    ADMIN_KUBECONFIG.parent.mkdir(parents=True, exist_ok=True)
+    result = _run(
+        "kind",
+        "create",
+        "cluster",
+        "--config",
+        str(KIND_CONFIG),
+        "--kubeconfig",
+        str(ADMIN_KUBECONFIG),
+        "--wait",
+        "120s",
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"kind create cluster failed: {result.stderr.strip()}")
+
+
+def node_image() -> str:
+    """The node image the running cluster uses, with its digest."""
+    result = _run("docker", "inspect", NODE_CONTAINER, "--format", "{{.Config.Image}}")
+    return result.stdout.strip()
+
+
+def ensure_image(image: str) -> None:
+    """Preload an image into the node, so pulls can't fail for outside reasons.
+
+    `kind load docker-image` fails with Docker Desktop's image store, so the
+    image goes through a single-platform archive instead.
+    """
+    repository, _, tag = image.rpartition(":")
+    listing = _run("docker", "exec", NODE_CONTAINER, "crictl", "images").stdout
+    if any(repository in line and tag in line.split() for line in listing.splitlines()):
+        return
+    archive = ADMIN_KUBECONFIG.parent / "image.tar"
+    steps = [
+        ("docker", "pull", "--quiet", image),
+        ("docker", "save", "--platform", "linux/arm64", image, "-o", str(archive)),
+        ("kind", "load", "image-archive", str(archive), "--name", CLUSTER_NAME),
+    ]
+    for step in steps:
+        result = _run(*step)
+        if result.returncode != 0:
+            raise RuntimeError(f"{' '.join(step)} failed: {result.stderr.strip()}")
+    archive.unlink(missing_ok=True)
+
+
+class AdminReader:
+    """Admin-side reads for checks. Satisfies triage.checks.ClusterReader."""
+
+    def __init__(self, namespace: str) -> None:
+        self._namespace = namespace
+
+    def get(self, target: str) -> dict[str, Any] | None:
+        output = kubectl(
+            "get", target, "--namespace", self._namespace, "-o", "json", check=False
+        )
+        return json.loads(output) if output.strip() else None
+
+    def ready_endpoint_count(self, service: str) -> int:
+        slices = json.loads(
+            kubectl(
+                "get",
+                "endpointslices",
+                "--namespace",
+                self._namespace,
+                "--selector",
+                f"kubernetes.io/service-name={service}",
+                "-o",
+                "json",
+            )
+        )
+        return sum(
+            1
+            for item in slices["items"]
+            for endpoint in item.get("endpoints") or []
+            if endpoint.get("conditions", {}).get("ready", True)
+        )
+
+
 def create_namespace() -> str:
     """Create a namespace with an opaque name, so the name can't leak the fault."""
     namespace = f"sc-{secrets.token_hex(4)}"
@@ -165,8 +258,8 @@ def apply_manifest(namespace: str, manifest: str) -> None:
     kubectl("apply", "--namespace", namespace, "-f", "-", stdin=manifest)
 
 
-def patch(namespace: str, target: str, body: str) -> None:
-    kubectl("patch", target, "--namespace", namespace, "--patch", body)
+def patch(namespace: str, target: str, body: dict[str, Any]) -> None:
+    kubectl("patch", target, "--namespace", namespace, "--patch", json.dumps(body))
 
 
 def wait_for_rollouts(namespace: str, timeout_seconds: int = 120) -> None:
@@ -199,3 +292,36 @@ def wait_for_pod_waiting_reason(
                     return True
         time.sleep(3)
     return False
+
+
+def wait_for_service_without_endpoints(
+    namespace: str, service: str, timeout_seconds: int
+) -> bool:
+    """Poll until the Service has no ready endpoints."""
+    reader = AdminReader(namespace)
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if reader.ready_endpoint_count(service) == 0:
+            return True
+        time.sleep(2)
+    return False
+
+
+def rollouts_complete(namespace: str, timeout_seconds: int) -> bool:
+    """Wait for every Deployment's rollout. False if any doesn't finish in time."""
+    try:
+        wait_for_rollouts(namespace, timeout_seconds)
+    except RuntimeError:
+        return False
+    return True
+
+
+def wait_for_namespaces_gone(namespaces: list[str], timeout_seconds: int = 120) -> None:
+    for namespace in namespaces:
+        kubectl(
+            "wait",
+            "--for=delete",
+            f"namespace/{namespace}",
+            f"--timeout={timeout_seconds}s",
+            check=False,
+        )

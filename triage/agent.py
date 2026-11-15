@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -94,6 +95,82 @@ SUBMIT_SCHEMA: dict[str, Any] = {
 }
 
 
+MAX_INVALID_SUBMISSIONS = 2
+
+
+def submission_error(arguments: Any) -> str | None:
+    """Explain what is wrong with a submitted diagnosis, or None if it is usable.
+
+    Models sometimes submit empty arguments when forced to answer. Rejecting
+    those gives the model a chance to repair the answer instead of scoring noise.
+    """
+    if not isinstance(arguments, dict):
+        return "arguments must be a JSON object"
+    status = arguments.get("status")
+    if status not in {"fault_found", "no_fault", "unknown"}:
+        return "status is required and must be fault_found, no_fault or unknown"
+    if status == "fault_found":
+        if arguments.get("category") not in CATEGORIES:
+            return f"category is required and must be one of {', '.join(CATEGORIES)}"
+        if not str(arguments.get("object") or "").strip():
+            return "object is required as kind/name"
+    return None
+
+
+@dataclass(frozen=True)
+class AgentRun:
+    """What one investigation produced."""
+
+    diagnosis: dict[str, Any] | None
+    tool_calls: int
+    budget_exhausted: bool
+
+
+def _call_model(
+    http: httpx.Client,
+    base_url: str,
+    api_key: str,
+    body: dict[str, Any],
+    step: int,
+    trace: Callable[[dict[str, Any]], None],
+) -> dict[str, Any] | None:
+    """Send one chat request and trace it. Returns the message, or None on error."""
+    started = time.monotonic()
+    response = http.post(
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=body,
+    )
+    latency = round(time.monotonic() - started, 2)
+    if response.status_code != 200:
+        trace(
+            {
+                "type": "model_error",
+                "step": step,
+                "status": response.status_code,
+                "body": response.text[:1000],
+            }
+        )
+        return None
+    payload = response.json()
+    if "choices" not in payload:
+        trace({"type": "model_error", "step": step, "body": payload})
+        return None
+    message: dict[str, Any] = payload["choices"][0]["message"]
+    trace(
+        {
+            "type": "model_message",
+            "step": step,
+            "content": message.get("content"),
+            "tool_calls": message.get("tool_calls"),
+            "usage": payload.get("usage"),
+            "provider": payload.get("provider"),
+            "latency_seconds": latency,
+        }
+    )
+    return message
+
+
 def run_agent(
     *,
     report: str,
@@ -106,22 +183,30 @@ def run_agent(
     trace: Callable[[dict[str, Any]], None],
     max_tool_calls: int = 15,
     timeout_seconds: float = 120.0,
-) -> dict[str, Any] | None:
+) -> AgentRun:
     """Investigate until the model submits a diagnosis or the budget runs out.
 
-    Returns the submitted diagnosis, or None if the model never submitted one.
+    The diagnosis is None if the model never submitted one.
     """
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Namespace: {namespace}\nReport: {report}"},
+        {
+            "role": "user",
+            "content": (
+                f"Namespace: {namespace}\nReport: {report}\n"
+                f"You have at most {max_tool_calls} tool calls before you must submit."
+            ),
+        },
     ]
     tools = [*tool_schemas, SUBMIT_SCHEMA]
     tool_calls_used = 0
     forced = False
+    exhausted = False
+    invalid_submissions = 0
 
     with httpx.Client(timeout=timeout_seconds) as http:
-        # One extra turn after the budget is spent, to force a submission.
-        for step in range(max_tool_calls + 3):
+        # Extra turns after the budget is spent, to force and repair a submission.
+        for step in range(max_tool_calls + 3 + MAX_INVALID_SUBMISSIONS):
             body: dict[str, Any] = {
                 "model": model,
                 "messages": messages,
@@ -133,39 +218,9 @@ def run_agent(
                     "type": "function",
                     "function": {"name": "submit_diagnosis"},
                 }
-            started = time.monotonic()
-            response = http.post(
-                f"{base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json=body,
-            )
-            latency = round(time.monotonic() - started, 2)
-            if response.status_code != 200:
-                trace(
-                    {
-                        "type": "model_error",
-                        "step": step,
-                        "status": response.status_code,
-                        "body": response.text[:1000],
-                    }
-                )
-                return None
-            payload = response.json()
-            if "choices" not in payload:
-                trace({"type": "model_error", "step": step, "body": payload})
-                return None
-            message = payload["choices"][0]["message"]
-            trace(
-                {
-                    "type": "model_message",
-                    "step": step,
-                    "content": message.get("content"),
-                    "tool_calls": message.get("tool_calls"),
-                    "usage": payload.get("usage"),
-                    "provider": payload.get("provider"),
-                    "latency_seconds": latency,
-                }
-            )
+            message = _call_model(http, base_url, api_key, body, step, trace)
+            if message is None:
+                return AgentRun(None, tool_calls_used, exhausted)
             assistant: dict[str, Any] = {
                 "role": "assistant",
                 "content": message.get("content") or "",
@@ -177,7 +232,7 @@ def run_agent(
 
             if not calls:
                 if forced:
-                    return None
+                    return AgentRun(None, tool_calls_used, exhausted)
                 forced = True
                 messages.append(
                     {
@@ -194,9 +249,18 @@ def run_agent(
                 except json.JSONDecodeError:
                     arguments = None
                 if name == "submit_diagnosis":
-                    trace({"type": "diagnosis", "step": step, "diagnosis": arguments})
-                    return arguments
-                if arguments is None:
+                    problem = submission_error(arguments)
+                    if problem is None:
+                        trace(
+                            {"type": "diagnosis", "step": step, "diagnosis": arguments}
+                        )
+                        return AgentRun(arguments, tool_calls_used, exhausted)
+                    invalid_submissions += 1
+                    if invalid_submissions > MAX_INVALID_SUBMISSIONS:
+                        return AgentRun(None, tool_calls_used, exhausted)
+                    forced = True
+                    result = f"error: {problem}. Call submit_diagnosis again."
+                elif arguments is None:
                     result = "error: arguments were not valid JSON"
                 elif tool_calls_used >= max_tool_calls:
                     result = "error: tool budget exhausted, call submit_diagnosis"
@@ -217,4 +281,5 @@ def run_agent(
                 )
             if tool_calls_used >= max_tool_calls:
                 forced = True
-    return None
+                exhausted = True
+    return AgentRun(None, tool_calls_used, exhausted)
