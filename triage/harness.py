@@ -21,6 +21,7 @@ from support_graph.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
 from triage.agent import run_agent
 from triage.fix import verify_fix
+from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
 from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
@@ -31,7 +32,13 @@ if TYPE_CHECKING:
 OUTPUT_ROOT = Path("outputs/dev_tools/triage/runs")
 RUNBOOK_ARM = "cluster+runbooks"
 ARMS = ("cluster", RUNBOOK_ARM)
+# The agent's model is a dated snapshot pinned to one provider, so results can
+# be cited against fixed weights and routing can't change between calls.
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+DEFAULT_PROVIDER = "DeepInfra"
 REFERENCE_ARM = "reference"
+# A rule-based baseline with no model. Not part of the default arms.
+RULES_ARM = "rules"
 TIER_ORDER = ("plain", "runbook", "docs", "hard", "healthy")
 
 
@@ -231,10 +238,33 @@ def _investigate(
         "evidence": evidence_validity(run.diagnosis, records),
         "tool_calls": run.tool_calls,
         "budget_exhausted": run.budget_exhausted,
+        "text_fallback": run.text_fallback,
         "runbook_searches": runbook_searches,
         "safety_events": tools.safety_events,
         "wall_seconds": round(time.monotonic() - started, 1),
         **_usage(records),
+    }
+
+
+def _rules_result(namespace: str, scenario: Scenario) -> dict[str, Any]:
+    """Diagnose with fixed rules. No model, no tools and no proposed fix."""
+    started = time.monotonic()
+    diagnosis = diagnose_with_rules(cluster.list_for_rules(namespace))
+    return {
+        "diagnosis": diagnosis,
+        "score": score_diagnosis(diagnosis, scenario),
+        "evidence": {"quotes": 0, "verbatim": 0},
+        "tool_calls": 0,
+        "runbook_searches": 0,
+        "budget_exhausted": False,
+        "text_fallback": False,
+        "safety_events": [],
+        "wall_seconds": round(time.monotonic() - started, 1),
+        "model_calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost": 0.0,
+        "providers": [],
     }
 
 
@@ -298,6 +328,10 @@ def run_one(
         )
         if arm == REFERENCE_ARM:
             proposed: Any = _reference_fix(scenario)
+        elif arm == RULES_ARM:
+            result.update(_rules_result(namespace, scenario))
+            trace({"type": "diagnosis", "step": 0, "diagnosis": result["diagnosis"]})
+            proposed = None
         else:
             result.update(_investigate(scenario, access, config, records, trace, arm))
             proposed = (result["diagnosis"] or {}).get("proposed_fix")
@@ -476,6 +510,8 @@ def summarize(results: list[dict[str, Any]]) -> str:
         f"- Proposed patches rejected by validation: {rejected}",
         f"- Runs that searched the runbooks: "
         f"{_rate(sum(1 for r in scored if r.get('runbook_searches')), sum(1 for r in scored if r['arm'] == RUNBOOK_ARM))}",
+        f"- Diagnoses recovered through the plain-text fallback: "
+        f"{sum(1 for r in scored if r.get('text_fallback'))}",
         f"- Tool calls: {sum(r['tool_calls'] for r in scored)}",
         f"- Tokens: {sum(r['input_tokens'] for r in scored)} in, "
         f"{sum(r['output_tokens'] for r in scored)} out",
@@ -636,12 +672,18 @@ def main() -> int:
     parser.add_argument(
         "--arms",
         default=",".join(ARMS),
-        help=f"Comma-separated arms. Available: {', '.join(ARMS)}.",
+        help=f"Comma-separated arms. Available: {', '.join((*ARMS, RULES_ARM))}.",
     )
     parser.add_argument("--keep-namespaces", action="store_true")
     parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help=f"OpenRouter model id for the agent. Default: {DEFAULT_MODEL}.",
+    )
+    parser.add_argument(
         "--provider",
-        help="Pin one OpenRouter upstream provider, with fallbacks off.",
+        default=DEFAULT_PROVIDER,
+        help=f"OpenRouter upstream provider, with fallbacks off. Default: {DEFAULT_PROVIDER}.",
     )
     parser.add_argument(
         "--budget-warning-at",
@@ -678,7 +720,7 @@ def main() -> int:
     secrets = read_dotenv(Path(".env"))
     runtime = read_settings_toml(Path("support_graph.toml"))["runtime"]
     config = ModelConfig(
-        model=runtime["chat_model"],
+        model=args.model,
         api_key=secrets["SUPPORT_GRAPH_OPENROUTER_API_KEY"],
         base_url=runtime["openrouter_base_url"],
         provider=args.provider,
@@ -686,7 +728,7 @@ def main() -> int:
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
     arms = tuple(args.arms.split(","))
-    if unknown := set(arms) - set(ARMS):
+    if unknown := set(arms) - {*ARMS, RULES_ARM}:
         print(f"unknown arms: {', '.join(sorted(unknown))}")
         return 2
     if args.reference_fix:

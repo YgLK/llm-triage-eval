@@ -23,14 +23,17 @@ def _call(name: str, arguments: dict[str, Any], call_id: str = "c1") -> dict[str
 class FakeModel:
     """Replies with scripted tool calls and records every request body."""
 
-    def __init__(self, turns: list[list[dict[str, Any]]]) -> None:
+    def __init__(self, turns: list[list[dict[str, Any]] | str]) -> None:
         self._turns = turns
         self.requests: list[dict[str, Any]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(json.loads(request.content))
-        calls = self._turns[min(len(self.requests) - 1, len(self._turns) - 1)]
-        message = {"role": "assistant", "content": "", "tool_calls": calls}
+        turn = self._turns[min(len(self.requests) - 1, len(self._turns) - 1)]
+        if isinstance(turn, str):
+            message: dict[str, Any] = {"role": "assistant", "content": turn}
+        else:
+            message = {"role": "assistant", "content": "", "tool_calls": turn}
         return httpx.Response(200, json={"choices": [{"message": message}]})
 
 
@@ -103,11 +106,24 @@ def test_empty_submission_can_be_repaired() -> None:
     assert "status is required" in errors[0]
 
 
-def test_repeated_empty_submissions_give_no_diagnosis() -> None:
+def test_repeated_empty_submissions_fall_back_to_plain_text() -> None:
+    empty = [_call("submit_diagnosis", {})]
+    reply = 'Here it is:\n```json\n{"status": "no_fault", "evidence": []}\n```'
+    model = FakeModel([empty, empty, empty, reply])
+    run, _ = _run(model)
+    assert run.diagnosis == VALID
+    assert run.text_fallback
+    # The fallback request offers no tools, so it can't come back empty again.
+    assert "tools" not in model.requests[3]
+    assert "tool_choice" not in model.requests[3]
+
+
+def test_no_diagnosis_when_the_fallback_also_fails() -> None:
     model = FakeModel([[_call("submit_diagnosis", {})]])
     run, _ = _run(model)
     assert run.diagnosis is None
-    assert len(model.requests) == 3
+    assert not run.text_fallback
+    assert len(model.requests) == 4
 
 
 def test_tool_calls_past_the_budget_are_refused() -> None:
