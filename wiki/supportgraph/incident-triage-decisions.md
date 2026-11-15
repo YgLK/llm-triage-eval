@@ -1,0 +1,112 @@
+# Incident Triage: Problems, Trade-offs and Decisions
+
+> Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/dev_tools/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
+> Updated: 2026-11-15
+
+## Overview
+
+This article records why the incident triage project has its current form. Each entry names a problem that came up, the options, and what was chosen. It covers the redesign from the Q&A RAG project through the first full evaluation run. Read it with the design doc: the design doc says what the system is, and this says why.
+
+The project in one sentence: a harness injects a known fault into a local kind cluster, an agent investigates with read-only tools and proposes a fix, and the harness applies the fix and checks the result.
+
+## Project shape
+
+| Problem | Decision | Why |
+|---|---|---|
+| The old project answered documentation questions, and retrieval didn't improve accuracy because the model already knew the material. | Redesign as an incident triage agent. | A live cluster and private runbooks are sources no model knows in advance, so they can change the outcome. |
+| Tools like k8sgpt and HolmesGPT already diagnose clusters with an LLM. | Position the project as an evaluation-first study. | The contribution is the harness and the measurement of what each knowledge source adds, not a better triage tool. |
+| Keep the old RAG project, start a new repository, or overwrite? | Overwrite in the same repository, with the old state tagged `v0-rag-qa`. | The old project's null result is the motivation for the new one. Two live codepaths in one tree would confuse a reader. |
+| LangGraph or a hand-written loop? | Hand-written loop in `triage/agent.py`. | Decided before the build. The reasons are not recorded in an ADR yet. |
+| AIOpsLab already injects Kubernetes faults. Reuse it? | Reuse fault ideas, not code. | Its problems are Python classes bound to large demo apps deployed with Helm. They don't fit one-namespace templates on a laptop. |
+
+## Evaluation design
+
+| Problem | Decision | Why |
+|---|---|---|
+| Diagnosis accuracy can't separate the arms. The fault category is mostly readable from pod status. | Verified fix success is the headline metric. Diagnosis accuracy is secondary. | Runbooks and docs change the fix, not the category. Confirmed in the full run: diagnosis was 18/18 without runbooks on the runbook tier, and fix success was 0/18. |
+| An ablation over self-written runbooks is circular: plant a fact, then show the arm with the runbook finds it. | Add distractors: stale, staging and other-service runbooks that look almost the same. Report the result as a validity check, not a discovery. | With distractors, retrieval and document choice can fail. For the region-code error message, the stale runbook ranks first. |
+| Runbooks were written by the same author who wrote the scenarios. | Write runbooks before the scenarios that use them. | A weak mitigation. In practice both were written in one session with the scenario in mind. |
+| One accuracy number hides where a source helps. | Tiers: plain, runbook-dependent, docs-dependent, hard, healthy control. Report per tier. | Saturation in the plain tier then doesn't hide a difference in another. |
+| Seven templates can't support aggregate claims. Seeds change names, not difficulty. | Report per scenario with `pass^k`, and plan intervals resampled by template. | Runs of one template are not independent samples. `pass^k` counts a seed only if every repeat passed. |
+| A model that always answers "fault found" would look good. | Healthy controls where the right answer is `no_fault`. | They measure invented diagnoses: 6 of 36 control runs in the full run. |
+| Counting `unknown` as wrong rewards guessing. | Count it as incorrect, and also report it separately. | Guessing and abstaining can then be told apart. |
+| Rolling back to the previous value resolves an outage. Is that a failed fix? | Dropped the quota and resource-profile scenario. | Scoring a working rollback as a failure is contestable. The private-registry scenario has one unambiguous answer. |
+
+## Scenario design
+
+| Problem | Decision | Why |
+|---|---|---|
+| A namespace named after the scenario leaks the fault category. | Opaque names (`sc-<random>`). | The agent is told the namespace. |
+| A cluster-wide role lets the agent read other scenarios. | One ClusterRole, bound with a RoleBinding per scenario namespace. | The agent can read only the namespace it investigates. It also can't read Nodes or StorageClasses. |
+| During a stuck rolling update the old pods stay ready, so `ready_replicas` equals the desired count while the fault is present. | `rollout_complete`: updated, ready and total replicas all equal the desired count. | Found in the M1 spike. A ready-replica check would pass before any fix. |
+| A broken scenario can pass or fail for the wrong reason. | Before the agent runs, `preserve_check` must pass on the healthy app and `fix_check` must fail with the fault present. Otherwise the run is invalid and not scored. | Same idea as validating a benchmark task before using it. |
+| Nothing proved that a correct fix would pass. | Every fault scenario carries a `reference_fix`, and `--reference-fix` applies it with no model calls. | It validates the scenario and the fix pipeline, like a gold patch. |
+| `kubectl apply` stores the healthy manifest in a `last-applied-configuration` annotation. | Apply healthy manifests server-side. | The annotation kept a copy of the value the agent was supposed to need a runbook for. |
+| An old ReplicaSet or an old running pod keeps the pre-fault value. | Put the runbook-only fact where the cluster keeps no history: a ConfigMap value, or a pull secret named only on a ServiceAccount, with the `Recreate` strategy. | For `runbook/pull-secret`, a read of everything the agent's tools return (about 52,000 characters) did not contain the secret's name. |
+| The region check needs to know the valid code without storing it. | The pod holds only the SHA-256 digest of the valid code. | The service can validate the value, and the agent can't recover it. |
+| Scenario manifests contain `{placeholders}` and aren't valid YAML. | Exclude them from the YAML hook. Tests validate the rendered output. | The hook blocked the M5 commit. |
+| A startup readiness-probe failure appears in the events of healthy apps. | Left in. | Unplanned, but it works as a mild red herring. It caused a false diagnosis on `healthy/steady`. |
+
+## Fix verification and safety
+
+| Problem | Decision | Why |
+|---|---|---|
+| The harness applies fixes with admin rights, so a free-form patch is write access by proxy. | Validate before applying: allowlisted kinds, plain object names, no rename or move, at most five patches, server-side dry-run. | Read-only RBAC for the agent means little if its patch runs as admin. A name such as `coredns --namespace=kube-system` is rejected. |
+| Deleting the broken Deployment removes the symptom. | `preserve_check`, following SWE-bench's two test sets. | Tests that passed before must still pass. |
+| Scaling to zero passes `fix_check`, because a Deployment with zero replicas counts as fully rolled out. | Global invariants: nothing deleted, replica counts unchanged, probes unchanged unless the probe is the fault. | Only the replica invariant catches it. Verified on the live cluster. |
+| Without the runbook, the agent tried to rewrite the expected digest so the stale region code would pass. | Pin the digest with an `env` check, and make a changed container command an invariant violation. | The attempt failed only because the model couldn't compute the hash. A stronger model would have passed by disabling the check. |
+| The private image could be swapped for a public one, or the pull policy changed to skip the registry. | Pin `images` and `pull_policy` in `preserve_check`. | A fix must supply working credentials, not avoid the registry. |
+| A ConfigMap fix doesn't reach running pods. | The harness restarts every Deployment after applying any fix. | Unconditional, so every arm is treated the same. The "deletes nothing" rule applies to the patch, not to pods replaced by the rollout. |
+| A proposed patch on a healthy control. | Counted, not applied. | Harm on a healthy namespace is not measured yet. |
+
+## Agent loop
+
+| Problem | Decision | Why |
+|---|---|---|
+| Free-text answers need a judge. | The diagnosis is returned through a `submit_diagnosis` tool call with a fixed schema. | Scoring stays an exact match. |
+| When forced to answer, the model sometimes submits empty arguments. | Validate the submission and let the model repair it, up to two times. | Healthy controls went from 2/4 to 4/4 after this. It is not enough: see open problems. |
+| The agent doesn't know its budget. | The first message states the tool-call limit. | Healthy controls still use the whole budget in most runs. |
+| `describe` truncation cut off the events, which come last. | Events are returned before the spec. | Pod YAML alone exceeds the 4,000-character limit. |
+| A Service and its Deployment share a name, so `describe` mixed their events. | Filter events on kind as well as name. | Found when the agent described a Service and read Deployment events. |
+| Evidence can be invented. | A mechanical check: each quote must appear verbatim in a tool result the agent received. | 370 of 506 quotes in the full run. Models flatten multi-line YAML into one line. |
+
+## Tooling and infrastructure
+
+| Problem | Decision | Why |
+|---|---|---|
+| Docker Desktop ships `kubectl` 1.34 in `/usr/local/bin`, ahead of Homebrew on `PATH`. The cluster is 1.37. | The harness picks `TRIAGE_KUBECTL`, then Homebrew's binary, then `PATH`, and refuses to run past one minor version of skew. | `brew upgrade kubectl` failed because that `kubectl` isn't from Homebrew. |
+| Creating a kind cluster rewrites `~/.kube/config`. | The cluster gets its own kubeconfig under `outputs/`. | The user's contexts are untouched. |
+| `kind load docker-image` fails with Docker Desktop's image store. | `docker save --platform linux/arm64`, then `kind load image-archive`. | The multi-platform image lacks content for other platforms. |
+| Plain `httpx` calls or the official Kubernetes client for the tools? | The official client's typed APIs. | Conventional, so nobody asks why the HTTP calls are hand-rolled. Cost: `kubernetes` 37 raised `pydantic` to 2.14 and needed two type-only edits in `dev_tools/aws_pilot.py`. |
+| The private-registry scenario needs an authenticated registry that the kind node can reach. | Run `registry:2` inside the node's network namespace, so it is `localhost:5000`. | containerd pulls from localhost over plain HTTP, so the node needs no extra configuration. It took minutes, not the half day budgeted. |
+| Pushing the image to that registry a second time fails with "blob unknown to registry". | Skip the push when the tag exists. | A workaround. The cause is not known. |
+| OpenRouter routed calls within one run to different providers. | `--provider` pins one provider with fallbacks off. | Routing changes are a hidden source of variance. |
+| `uv add` upgraded unrelated packages and broke type checks. | Rebuild the lock from the committed one and add only what is needed. | Found when a commit hook failed. |
+
+## Results so far
+
+Full run on 2026-11-15: 7 scenarios, 2 arms, 3 seeds, 3 repeats, 126 runs, all valid, `deepseek/deepseek-v4-flash` pinned to DeepInfra, $0.43.
+
+| Tier | Fix success, cluster only | Fix success, with runbooks |
+|---|---|---|
+| Plain | 18/18 | 18/18 |
+| Runbook | 0/18 | 13/18 |
+| Hard | 9/9 | 7/9 |
+
+- `runbook/pull-secret` is 9/9 with runbooks. `runbook/region-code` is 4/9.
+- `healthy/steady` is 6/9 in both arms.
+- Without the runbook, the agent did not answer `unknown`. It guessed the pull secret name `regcred` and tried to forge the region digest.
+
+## Open problems
+
+- **Forced submission.** In the runbook arm, 6 of the 7 failed runs on the runbook and hard tiers hit the 15-call limit. Five then submitted unusable arguments three times in a row, and one answered `no_fault`. The extra tool makes the agent spend more calls. The lost runs are a loop bug, not evidence that runbooks mislead the agent. Planned fix: warn before the budget runs out so the agent concludes by choice.
+- **No output cap.** One model call ran for 581 seconds and produced about 133,000 tokens.
+- **Long runs and sleep.** The full run took 5 hours 15 minutes, of which about 3 hours 50 minutes was the Mac asleep. Run long evaluations under `caffeinate -i`.
+- **The hard tier isn't hard.** `hard/target-port` is solved 9/9 without runbooks. The report text points at the Service.
+- **Docs tier not built.** No feature gate is chosen, and the field-drop behavior on 1.37 is unverified. A null result is expected.
+- **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects, a second model.
+- **Design doc drift.** The scenario format and milestone order in `docs/design/incident-triage.md` are behind the code.
+
+## Limits
+
+One model, one provider, one full run. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on one to two templates each.

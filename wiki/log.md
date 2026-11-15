@@ -61,3 +61,7 @@
 ## [2026-11-11] ingest | Kubernetes Recency and Context7 Check
 - Created: Kubernetes Recency and Context7 Check
 - Updated: Knowledge Base Index
+
+## [2026-11-15] ingest | Incident Triage Decisions
+- Created: Incident Triage: Problems, Trade-offs and Decisions
+- Updated: Knowledge Base Index
