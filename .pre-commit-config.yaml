@@ -7,6 +7,7 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        args: [--allow-multiple-documents]
       - id: check-toml
       - id: check-added-large-files
       - id: detect-private-key
@@ -28,7 +29,7 @@ repos:
     hooks:
       - id: ty
         name: ty
-        entry: uv run --locked ty check support_graph dev_tools scripts tests
+        entry: uv run --locked ty check support_graph dev_tools triage scripts tests
         language: system
         pass_filenames: false
         always_run: true
