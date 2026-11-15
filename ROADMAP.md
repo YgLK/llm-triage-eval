@@ -4,21 +4,33 @@ Goal: make SupportGraph interview-ready as an LLM systems project.
 
 Shape: execution checklist. No dates. Each phase should leave a demoable artifact or a defensible engineering story.
 
+## Execution order
+
+- Done: agent navigation and offline verification foundations. `docs/MAP.md` maps code to tests and is test-enforced; graph events and hosted-eval contracts are typed; the offline flow covers graph execution, eval artifacts, and workbench loading; CI runs checks and offline tests.
+- Next: verify P1 using the current hosted-evaluation workflow. Further module splitting is not a prerequisite.
+- Then: establish current smoke and expanded baselines, inspect failures, and choose one P2 quality experiment from that evidence.
+- Verify P3 before adding UI behavior. Keep P4 documentary. Defer P5 until the demo and quality story are repeatable.
+
+Verification means observing the running workflow. Existing code and passing offline tests do not mark live acceptance checks complete.
+
 ## Current State
 
 - Kubernetes-first grounded support assistant.
 - CLI pipeline covers corpus fetch, chunk build, indexing, single run, eval, experiment comparison, failure review, trace display, and UI launch.
 - Retrieval stack: Postgres + pgvector, with provider-swappable embeddings.
 - Runtime stack: LangGraph workflow with routing, query prep, retrieval, evidence grading, bounded refinement, answer/clarify/abstain, citations, traces.
-- Evaluation stack: retrieval, generation, grounding, citation, failure labels, manual review CSV, trace index, summary artifacts.
+- Evaluation stack: immutable LangSmith datasets, hosted experiments, explicit baseline promotion, regression policies, and local run artifacts for inspection.
 - Workbench: local FastAPI/Jinja/HTMX UI over runs, evals, reports, failures, and traces.
-- Headline baseline: Kubernetes Smoke-10, `20260629-002315-kubernetes-smoke`.
-- Current metrics: Doc Recall@1 `0.700`, Doc Recall@3 `0.900`, Span Recall@5 `1.000`, MRR@5 `0.800`, ROUGE-L `0.161`, F1 `0.204`, Citation Coverage `0.900`.
-- Current known failure bucket: `weak_citations` only, `1` PVC example.
+- Historical headline run: Kubernetes Smoke-10, `20260629-002315-kubernetes-smoke`. This local run ID does not identify a promoted LangSmith baseline.
+- Historical Smoke-10 metrics: Doc Recall@1 `0.700`, Doc Recall@3 `0.900`, Span Recall@5 `1.000`, MRR@5 `0.800`, ROUGE-L `0.161`, F1 `0.204`, Citation Coverage `0.900`.
+- That run's failure bucket: `weak_citations` only, `1` PVC example. Current hosted quality remains to be measured.
+- The 50-example expanded subset and variance/model-compatibility tools already exist. Validate the committed subset against the configured chunks before live evaluation.
 
 ## P0: Interview Narrative Lock
 
 Goal: make the project easy to explain in 2 minutes and deep enough for a 45-minute technical drilldown.
+
+Status: implemented in README. Maintain the narrative as P1 and P2 produce current evidence.
 
 Checklist:
 
@@ -46,57 +58,37 @@ Interview signal:
 
 Goal: a fresh local checkout can run the same demo path without guesswork.
 
+Status: CLI and local artifact flow implemented. Fresh-setup and live demo verification remain open. Use the command sequence in [README](README.md#run) as the setup source of truth.
+
 Checklist:
 
-- Verify setup path:
-
-  ```bash
-  uv sync --dev
-  cp .env.example .env
-  cp support_graph.toml.example support_graph.toml
-  docker compose up -d postgres
-  ```
-
-- Verify database bootstrap path from the dump when available:
-
-  ```bash
-  cat support_graph.pg.dump | docker compose exec -T postgres pg_restore -U postgres -d support_graph --clean --if-exists
-  ```
-
-- Verify corpus path:
-
-  ```bash
-  uv run grounded-support-rag fetch-kubernetes-docs --ref main --output raw/kubernetes/current --replace
-  uv run grounded-support-rag build-chunks --domain kubernetes
-  uv run grounded-support-rag index-docs --domain kubernetes
-  ```
-
-- Keep setup docs explicit about required local config:
-  - `.env`: `SUPPORT_GRAPH_POSTGRES_DSN`
-  - `.env`: `SUPPORT_GRAPH_OPENROUTER_API_KEY` if using OpenRouter
-  - `support_graph.toml`: chat and embedding provider/model settings
-
-- Add a smoke command block that uses committed config defaults where possible:
-
-  ```bash
-  uv run grounded-support-rag --config-file support_graph.kubernetes.toml eval --domain kubernetes --subset smoke
-  uv run grounded-support-rag --config-file support_graph.kubernetes.toml ui --host 127.0.0.1 --port 8008
-  ```
-
-- Run `doctor` before any live eval or UI demo to confirm config, local
-  artifacts, and the pgvector index are ready (no evals, LLM calls, or
-  mutations):
-
-  ```bash
-  uv run grounded-support-rag --config-file support_graph.kubernetes.toml doctor --domain kubernetes
-  ```
+- [ ] Follow the README setup in a fresh environment. Use one local config for chunking, indexing, runtime, and evaluation.
+- [ ] Configure Postgres, chat and embedding providers, and LangSmith tracing, API key, and project. Evaluation requires LangSmith even when model providers run locally.
+- [ ] Fetch the pinned docs revision and build chunks. Reuse an existing corpus only after checking its manifest; do not replace it as a default setup step.
+- [ ] Fix source-content loss in `_strip_hugo_noise` before measuring Kubernetes quality. It deletes note bodies, glossary definitions, and inline glossary text, including `containers`, `Pods`, and `ReplicaSets`. Verify extracted text against source or rendered pages, then rebuild chunks, revalidate labels, and reindex. See [source fidelity finding](wiki/supportgraph/kubernetes-baseline.md#source-fidelity-finding).
+- [x] Validate the committed smoke and expanded examples against the local pinned chunks. Both pass with no errors or warnings.
+- [x] Resolve the five `ungrounded_alias_group` errors in Smoke-10. Four source-backed aliases and two supporting spans preserve the questions, reference answers, and requirement groups. Regression tests cover source wording and omitted concepts. See the [validation finding](wiki/supportgraph/eval-expansion-variance-tooling.md#pinned-corpus-validation-finding).
+- [ ] Review the generated Smoke-10 rubric for semantic discrimination before baseline promotion. Replace alternatives such as `replicas`, `Pod IPs`, `ImagePullBackOff`, and `status fields` when they accept a name without the intended explanation; add near-miss negative tests.
+- [ ] Resolve troubleshooting scope gaps. The generic FailedScheduling question needs cause-specific remediation beyond resources, or a resource-specific question. The PVC Pending reference needs delayed binding and consumer-scheduling checks. Preserve source evidence for each decision.
+- [ ] Build the index, or restore a compatible dump into a disposable local database. A dump does not replace the corpus manifest or local chunks needed for evaluation metadata.
+- [ ] Check Postgres health and the selected collection separately. `doctor` checks LangSmith connectivity, dataset, and baseline access; it does not check corpus files, chunks, or pgvector.
+- [ ] Run `doctor --domain kubernetes --subset smoke`. A missing dataset is expected before the first eval publishes it. `State: ready` can still accompany a missing baseline.
+- [ ] Run the first smoke eval from a clean checkout. If its only gate reason is `No promoted baseline for dataset`, review the completed experiment and its local artifacts before promotion.
+- [ ] Promote the reviewed experiment with `baseline-promote --experiment-id <id> --reason "Initial reviewed smoke baseline"`. Promotion requires a completed experiment, required feedback, and clean Git metadata.
+- [ ] Rerun smoke eval against that baseline and inspect the verdict, failures, and traces.
+- [ ] Open the workbench and inspect the new run, one example, one trace, and the summary.
 
 Acceptance:
 
 - `docker compose ps postgres` shows Postgres healthy.
 - `pg_stat_user_tables` shows `langchain_pg_collection` and `langchain_pg_embedding` after dump restore or indexing.
+- The selected collection contains the expected chunks and uses the configured embedding model.
 - Smoke eval writes manifest, metrics, predictions, failures, retrieval examples, manual review CSV, trace index, summary, and traces.
+- A promoted baseline exists for the exact smoke dataset. The comparison is valid; investigate a `regressed` verdict rather than promoting it automatically.
 - UI starts and can load the latest eval run.
+- Record the source revision, corpus revision, dataset hash, provider/model settings, experiment and baseline IDs, commands, and observed result. Keep credentials out of the record.
+
+Current prerequisite check: Postgres is healthy. All 10,408 indexed chunk IDs, texts, and span lists match the local pinned artifacts; embeddings are consistently 1,536-dimensional. Collection metadata does not record embedding-model provenance. Both subsets pass static validation. LangSmith access was verified before the smoke label correction; the corrected dataset has a new hash and needs its own hosted baseline. Semantic rubric review and live eval verification remain open.
 
 Interview signal:
 
@@ -108,9 +100,13 @@ Interview signal:
 
 Goal: make quality claims defensible through artifacts, metrics, and failure analysis.
 
+Status: evaluation, failure inspection, regression policies, expanded examples, and study tooling implemented. Current hosted baselines and quality findings need live verification after P1.
+
 Checklist:
 
-- Keep one canonical Kubernetes Smoke-10 run as the headline baseline.
+- [ ] Establish a reviewed hosted smoke baseline and export its evidence bundle. Retain the historical Smoke-10 finding as historical evidence.
+- [ ] Run expanded evaluation with fixed corpus, index, config, and dataset. Review execution errors before interpreting quality metrics, then establish its own reviewed baseline.
+- [ ] Classify expanded failures using retrieved evidence and traces. Pick one focused fix, compare on the same dataset and configuration, and update the wiki with the finding.
 - For each meaningful change to prompts, retrieval, citation handling, or graph routing, run smoke eval and compare:
   - Doc Recall@1/3/5
   - Span Recall@5
@@ -134,11 +130,11 @@ Acceptance:
 - Metrics section tells a coherent story: retrieval strength, generation limits, grounding/citation quality.
 - Any regression has a named suspected cause or a follow-up item.
 
-Current findings:
+Historical Smoke-10 findings:
 
 - Canonical headline baseline: `20260629-002315-kubernetes-smoke` (Smoke-10, all eval artifacts present). Failure bucket: `weak_citations` 1 (PVC Pending); `incomplete_answer` 0.
-- A same-config verification re-run (`20260629-131400-kubernetes-smoke`, no code/prompt/retrieval change) produced `incomplete_answer` 3. Retrieval metrics were identical across both runs (Doc Recall@1/3/5, Span Recall@5, MRR@5, Hit@5, Graded MRR@5 all matched), confirming retrieval is deterministic over the index. The `incomplete_answer` failures are generation omissions: the LLM omitted one required point (e.g., the Deployment answer omitted ReplicaSets) despite the evidence being retrieved. Named suspected cause: LLM generation non-determinism (`openai/gpt-oss-120b:nitro`).
-- Named follow-up: stabilize answer completeness with a stricter generation prompt or a lightweight post-generation required-points checklist that forces cited docs' concrete checklist items into the final answer. Generation-side fix only; no reindex or retrieval change warranted.
+- A same-config verification re-run (`20260629-131400-kubernetes-smoke`, no code/prompt/retrieval change) produced `incomplete_answer` 3. Retrieval metrics matched across those two runs. The documented failures were generation omissions despite retrieved evidence. Suspected cause: LLM generation non-determinism (`openai/gpt-oss-120b:nitro`). This observation does not establish retrieval determinism for every configuration or dataset.
+- Candidate follow-up for those Smoke-10 omissions: test a stricter generation prompt before adding post-generation logic. Reproduce the omissions under the current workflow first; this diagnosis does not cover expanded-set retrieval misses.
 - Lexical metrics move only slightly across runs (ROUGE-L 0.161 vs 0.149, F1 0.204 vs 0.203) while failure labels move more, which is why the project tracks required-points coverage and failure labels instead of tuning only for ROUGE/F1.
 - Demo traces from the canonical headline run: success `kubernetes::pods::turn_2`; failure `kubernetes::troubleshooting-pvc-pending::turn_2` (`weak_citations`).
 - Detailed finding in `wiki/supportgraph/kubernetes-baseline.md` (Smoke-10 Generation Variance section).
@@ -150,9 +146,10 @@ Eval expansion + variance attribution tooling (2026-06-30):
 - New CLI: `eval-variance` (repeated-run K, retrieval-determinism assert, bootstrap CI, between-run std, n=10 vs n=50 sampling-noise comparison, recommended-K, explicit sampling-vs-generation attribution).
 - New CLI: `model-ab-compatibility` (blocking gate for model A/B; asserts structured-output json_schema support via fallback-event count).
 - Determinism-diagnostic config knobs: `chat_temperature`, `chat_seed`, `openrouter_provider_order`, `openrouter_allow_fallbacks` (diagnostic-only; defaults preserve today's behavior).
-- 50 curated candidate examples at `data/eval_subsets/kubernetes/_candidates/expanded.candidates.jsonl`.
+- 50 promoted examples at `data/eval_subsets/kubernetes/expanded.jsonl`; candidate staging file retained at `data/eval_subsets/kubernetes/_candidates/expanded.candidates.jsonl`.
 - Detailed writeup in `wiki/supportgraph/eval-expansion-variance-tooling.md`.
-- Live operational steps (require running Postgres + OpenRouter): validate + promote curated candidates, run `eval-variance --subset expanded --repeat K`, optional determinism sweep, optional model-ab-compatibility gate.
+- Next live steps require Postgres, configured model providers, and LangSmith. Validate the committed expanded subset, establish its hosted baseline, then use repeated runs if variance prevents a decision. Candidate promotion is needed only for new or revised examples.
+- Historical expanded run `20260630-213721-kubernetes-expanded` contains retrieval misses, incomplete answers, and runtime errors. Its dataset and chat model differ from the headline Smoke-10 run, so it is diagnostic history rather than a direct regression comparison. Local artifacts under `outputs/` are gitignored and are not guaranteed in a fresh checkout.
 
 Interview signal:
 
@@ -163,6 +160,8 @@ Interview signal:
 ## P3: Workbench Demo Polish
 
 Goal: make the local UI useful for explaining system behavior live.
+
+Status: workbench implemented and covered by offline tests. Verify the live artifact walkthrough before choosing any UI changes.
 
 Checklist:
 
@@ -179,7 +178,7 @@ Acceptance:
 - Demo path:
 
   ```bash
-  uv run grounded-support-rag --config-file support_graph.kubernetes.toml ui --host 127.0.0.1 --port 8008
+  uv run grounded-support-rag --config-file support_graph.toml ui --host 127.0.0.1 --port 8008
   ```
 
 - Reviewer can inspect:
@@ -199,6 +198,8 @@ Interview signal:
 ## P4: Production-Shaped Gaps
 
 Goal: be explicit about what would be required before real production traffic.
+
+Status: documentation work only. Implement a deferred capability only when a concrete local reliability or demo failure justifies it.
 
 Checklist:
 
@@ -233,6 +234,8 @@ Interview signal:
 
 Goal: add depth only after demo reproducibility and eval story are solid.
 
+Status: deferred until P1 and P2 acceptance checks pass. Existing experiment and model-compatibility tools can support selected studies without new infrastructure.
+
 Checklist:
 
 - Add an ablation note comparing graph variants if it produces a clear lesson:
@@ -260,35 +263,7 @@ Interview signal:
 
 ## Demo Path
 
-Fast path with existing dump:
-
-```bash
-docker compose up -d postgres
-cat support_graph.pg.dump | docker compose exec -T postgres pg_restore -U postgres -d support_graph --clean --if-exists
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml eval --domain kubernetes --subset smoke
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml ui --host 127.0.0.1 --port 8008
-```
-
-Full rebuild path:
-
-```bash
-uv sync --dev
-cp .env.example .env
-cp support_graph.toml.example support_graph.toml
-docker compose up -d postgres
-uv run grounded-support-rag fetch-kubernetes-docs --ref main --output raw/kubernetes/current --replace
-uv run grounded-support-rag build-chunks --domain kubernetes
-uv run grounded-support-rag index-docs --domain kubernetes
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml eval --domain kubernetes --subset smoke
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml ui --host 127.0.0.1 --port 8008
-```
-
-Inspection path:
-
-```bash
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml review-failures --run-id <run-id>
-uv run grounded-support-rag --config-file support_graph.kubernetes.toml trace-show --run-id <run-id> --example-id <example-id>
-```
+Follow [README setup and baseline bootstrap](README.md#run), then the P1 artifact walkthrough. Keep commands there so the roadmap cannot drift into a second setup guide.
 
 ## Do Not Spend Time On Yet
 

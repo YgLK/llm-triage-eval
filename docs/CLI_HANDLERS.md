@@ -92,12 +92,12 @@ sequenceDiagram
 
 ### `doctor`
 
-- For: local preflight across config, corpus, chunks, index, and optional eval run artifacts.
-- Call path: `_doctor` -> `Settings.load` -> runtime config validation -> `collection_row_count` -> artifact existence checks.
-- Reads: settings, dataset root, chunk path, pgvector collection, optional eval run dir.
-- Writes: terminal readiness report and exact next commands only.
-- Use when: checking whether a local demo or eval run is ready.
-- Requirements: Postgres reachable for full index status; no LLM calls, fetches, evals, or mutations.
+- For: read-only LangSmith connectivity, dataset, and baseline checks for the selected domain and subset.
+- Call path: `_doctor` -> `Settings.load` -> hosted config validation -> `load_eval_examples` -> dataset digest -> gateway ping and dataset lookup -> `find_promoted_baseline`.
+- Reads: settings, local eval examples, LangSmith dataset and experiment metadata.
+- Writes: terminal status only; no dataset publication, eval, model calls, or output directories.
+- Use when: checking hosted access before evaluation. A missing dataset is expected before the first eval publishes it.
+- Requirements: hosted-eval configuration and LangSmith access. Exit `0` means the dataset exists, even if the promoted baseline is missing. Corpus, chunks, pgvector, and local run artifacts are not checked.
 
 ## Runtime And Eval
 
@@ -119,14 +119,34 @@ sequenceDiagram
 - Use when: measuring retrieval, generation, grounding, citations, and failure buckets against the promoted baseline.
 - Requirements: chat provider, embedding provider, Postgres/pgvector index, LangSmith.
 
+Exit codes are `0` for passed, `1` for regressed, and `2` for invalid. A completed experiment without a promoted baseline has an invalid comparison. See [README baseline bootstrap](../README.md#run) before the first evaluation.
+
+### `baseline-promote`
+
+- For: explicitly select a reviewed experiment as the baseline for its immutable dataset.
+- Call path: `_baseline_promote` -> hosted config validation -> `promote_baseline` -> export and verify evidence -> update and reread experiment metadata.
+- Reads: hosted experiment, feedback, trace records, and the domain's smoke policy. Smoke and expanded policies currently have identical feedback requirements.
+- Writes: verified ZIP under `outputs/baselines` and a baseline marker on the hosted experiment.
+- Use when: establishing the first baseline or intentionally replacing one after review. Supply an experiment ID and a reason.
+- Requirements: completed experiment, clean Git metadata, matching metric schema, no execution errors, and required feedback. Promotion validates completeness, not an absolute quality threshold.
+
+### `baseline-export`
+
+- For: export an experiment's evidence without changing its baseline marker.
+- Call path: `_baseline_export` -> hosted config validation -> `export_baseline` -> ZIP write and checksum verification.
+- Reads: hosted experiment and trace records.
+- Writes: verified ZIP under `outputs/baselines`.
+- Use when: preserving a reviewable experiment snapshot.
+- Requirements: hosted-eval configuration and LangSmith access.
+
 ### `experiment-smoke10`
 
 - For: run predefined Smoke-10 experiment variants and comparison output.
-- Call path: `_experiment_smoke10` -> runtime config validation -> index preflight -> `run_smoke10_experiment_async` -> `format_experiment_output`.
+- Call path: `_experiment_smoke10` -> hosted config validation -> `run_smoke10_experiment_async` -> `load_eval_examples` and hosted variant runs -> `format_experiment_output`.
 - Reads: smoke eval subset, runtime config, pgvector index.
-- Writes: experiment/eval artifacts from the evaluation module.
+- Writes: tagged LangSmith experiments; prints study ID, experiment IDs, and comparison recommendation.
 - Use when: comparing graph variants on a small stable subset.
-- Requirements: chat provider, embedding provider, Postgres/pgvector index.
+- Requirements: chat provider, embedding provider, Postgres/pgvector index, corpus manifest, chunks, and LangSmith.
 
 ## Inspection
 
@@ -173,20 +193,20 @@ sequenceDiagram
 ### `eval-variance`
 
 - For: repeat eval runs to attribute metric variance and assert deterministic retrieval.
-- Call path: `_eval_variance` -> runtime config validation -> index preflight -> `load_eval_examples` -> `build_eval_config` -> `run_variance_study_async` -> `write_variance_report`.
+- Call path: `_eval_variance` -> hosted config validation -> `load_eval_examples` -> `build_eval_config` -> `run_variance_study_async`.
 - Reads: eval subset, runtime config, pgvector index.
-- Writes: repeated eval artifacts and a variance report.
+- Writes: repeated tagged LangSmith experiments; prints study ID, experiment IDs, retrieval determinism, and recommended repeat count. The CLI does not call the legacy local report writer.
 - Use when: estimating recommended repeat count or separating generation variance from retrieval drift.
-- Requirements: chat provider, embedding provider, Postgres/pgvector index.
+- Requirements: chat provider, embedding provider, Postgres/pgvector index, corpus manifest, chunks, and LangSmith.
 
 ### `model-ab-compatibility`
 
 - For: gate a candidate OpenRouter chat model before model A/B work.
-- Call path: `_model_ab_compatibility` -> runtime config validation -> index preflight -> `load_eval_examples` -> `build_eval_config` -> `run_compatibility_gate_async`.
+- Call path: `_model_ab_compatibility` -> hosted config validation -> `load_eval_examples` -> `build_eval_config` -> `run_compatibility_gate_async`.
 - Reads: eval subset, runtime config, pgvector index.
-- Writes: compatibility gate eval artifacts and terminal pass/fail report.
+- Writes: a tagged LangSmith experiment and terminal pass/fail report for fallback and runtime-error counts.
 - Use when: confirming candidate structured-output support and fallback tolerance.
-- Requirements: OpenRouter candidate chat model, embedding provider, Postgres/pgvector index.
+- Requirements: OpenRouter candidate chat model, embedding provider, Postgres/pgvector index, corpus manifest, chunks, and LangSmith.
 
 ## Workbench
 
@@ -210,6 +230,8 @@ Current parser commands:
 - `index-docs`
 - `run`
 - `eval`
+- `baseline-promote`
+- `baseline-export`
 - `experiment-smoke10`
 - `review-failures`
 - `trace-show`
