@@ -29,6 +29,15 @@ symptom:
 fix_check:
   "deployment/{app}":
     rollout_complete: true
+reference_fix:
+  - target: "deployment/{app}"
+    body:
+      spec:
+        template:
+          spec:
+            containers:
+              - name: web
+                image: "{image}"
 preserve_check:
   deployment/frontend:
     rollout_complete: true

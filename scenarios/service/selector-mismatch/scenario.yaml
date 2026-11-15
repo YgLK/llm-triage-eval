@@ -26,6 +26,12 @@ symptom:
 fix_check:
   "service/{app}":
     has_endpoints: true
+reference_fix:
+  - target: "service/{app}"
+    body:
+      spec:
+        selector:
+          app: "{app}"
 preserve_check:
   deployment/frontend:
     rollout_complete: true

@@ -63,6 +63,11 @@ class Scenario(_Model):
     symptom: Symptom
     fix_check: Checks = Field(default_factory=dict)
     preserve_check: Checks = Field(default_factory=dict)
+    # A known-good fix. The harness applies it to prove the scenario is solvable
+    # and that its checks accept a correct fix.
+    reference_fix: tuple[Patch, ...] = ()
+    # True only when the probe itself is the fault.
+    allow_probe_change: bool = False
     # Filled in by load_scenario, not written in scenario.yaml.
     seed: int = 0
     params: dict[str, Any] = Field(default_factory=dict)
@@ -77,12 +82,15 @@ class Scenario(_Model):
                 )
             if not self.fix_check:
                 raise ValueError("a fault scenario needs a fix_check")
+            if not self.reference_fix:
+                raise ValueError("a fault scenario needs a reference_fix")
             if self.tier == "healthy":
                 raise ValueError("the healthy tier can't expect a fault")
         else:
             if self.tier != "healthy":
                 raise ValueError("only the healthy tier may expect no_fault")
-            if self.fix_check or self.expected.category or self.expected.objects:
+            described = self.expected.category or self.expected.objects
+            if self.fix_check or self.reference_fix or described:
                 raise ValueError("a healthy control has no fault to describe or fix")
         if not self.preserve_check:
             raise ValueError("every scenario needs a preserve_check")

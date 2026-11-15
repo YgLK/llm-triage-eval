@@ -74,6 +74,7 @@ def _fault_scenario(**overrides: object) -> dict[str, object]:
         },
         "symptom": {"wait_for": "rollouts_complete"},
         "fix_check": {"deployment/a": {"rollout_complete": True}},
+        "reference_fix": [{"target": "deployment/a", "body": {"spec": {}}}],
         "preserve_check": {"deployment/b": {"rollout_complete": True}},
     }
     base.update(overrides)
@@ -84,6 +85,8 @@ def test_fault_scenario_needs_fix_and_preserve_checks() -> None:
     Scenario.model_validate(_fault_scenario())
     with pytest.raises(ValueError, match="fix_check"):
         Scenario.model_validate(_fault_scenario(fix_check={}))
+    with pytest.raises(ValueError, match="reference_fix"):
+        Scenario.model_validate(_fault_scenario(reference_fix=[]))
     with pytest.raises(ValueError, match="preserve_check"):
         Scenario.model_validate(_fault_scenario(preserve_check={}))
 
@@ -93,5 +96,7 @@ def test_healthy_control_cannot_describe_a_fault() -> None:
         Scenario.model_validate(_fault_scenario(tier="healthy"))
     with pytest.raises(ValueError, match="only the healthy tier"):
         Scenario.model_validate(
-            _fault_scenario(expected={"status": "no_fault"}, fix_check={})
+            _fault_scenario(
+                expected={"status": "no_fault"}, fix_check={}, reference_fix=[]
+            )
         )

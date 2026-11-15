@@ -80,7 +80,7 @@ def _result(tier: str, correct: bool, status: str, **extra: Any) -> dict[str, An
 
 
 def test_summary_reports_per_tier_and_keeps_invalid_runs_out_of_scores() -> None:
-    results = [
+    results: list[dict[str, Any]] = [
         _result("plain", True, "fault_found"),
         _result("plain", False, "unknown"),
         _result("healthy", False, "fault_found"),
@@ -94,7 +94,24 @@ def test_summary_reports_per_tier_and_keeps_invalid_runs_out_of_scores() -> None
             "invalid_reason": "symptom never appeared",
         },
     ]
+    results[0]["fix"] = {
+        "success": True,
+        "destructive": False,
+        "rejected": [],
+        "proposed": 1,
+    }
+    results[1]["fix"] = {
+        "success": False,
+        "destructive": False,
+        "rejected": ["target 'node/x' is not an allowed kind/name"],
+        "proposed": 1,
+        "reason": "patch rejected",
+    }
+    results[2]["unneeded_patches"] = 1
     text = summarize(results)
+    assert "| cluster | plain | 1/2 | 0/2 | 1/2 | 0/2 |" in text
+    assert "Healthy controls where a patch was proposed anyway: 1/1" in text
+    assert "Proposed patches rejected by validation: 1" in text
     assert "| cluster | plain | 1/2 | 1/2 | 0/2 |" in text
     assert "| cluster | healthy | 0/1 |" in text
     assert "False diagnosis on healthy controls: 1/1" in text
