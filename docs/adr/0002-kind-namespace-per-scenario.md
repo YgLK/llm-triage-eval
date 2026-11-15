@@ -13,9 +13,9 @@ All planned faults are namespace-scoped: wrong image tags, missing pull secrets,
 
 ## Decision
 
-Create one kind cluster per evaluation run, with a pinned node image version. Give each scenario its own namespace, and delete it after scoring. Namespace names are opaque (`sc-<random>`), because a name derived from the scenario ID would leak the fault category to the agent. The harness owns the cluster lifecycle and holds the admin kubeconfig.
+Create one kind cluster per evaluation run, with a pinned node image version. Give each run (one scenario, seed, arm and repeat) its own namespace, and delete it after scoring. Namespace names are opaque (`sc-<random>`), because a name derived from the scenario ID would leak the fault category to the agent. The harness owns the cluster lifecycle and holds the admin kubeconfig.
 
-Scenarios run one at a time in v1, so resource contention can't differ between arms. App images are pinned by digest and preloaded with `kind load docker-image`, so registry rate limits can't cause pull failures that aren't the injected fault.
+Scenarios run one at a time in v1, so resource contention can't differ between arms. App images are preloaded into the node, so registry rate limits can't cause pull failures that aren't the injected fault. `kind load docker-image` fails with Docker Desktop's image store, so the harness loads a single-platform archive. Images are pinned by tag, not yet by digest.
 
 ## Consequences
 
@@ -23,7 +23,7 @@ Scenarios run one at a time in v1, so resource contention can't differ between a
 - **Positive:** independent namespaces would allow scenarios to run in parallel later. This is deferred to v2.
 - **Positive:** it runs on one machine with no cloud account or cost.
 - **Negative:** cluster-wide faults, such as node failures, are out of scope. This is recorded as a non-goal in the design.
-- **Negative:** leftovers in shared cluster objects, such as a StorageClass, could leak between scenarios. Scenarios must not change cluster-scoped objects, and the harness checks for leftovers.
+- **Negative:** leftovers in shared cluster objects, such as a StorageClass, could leak between scenarios. Scenarios must not change cluster-scoped objects. The harness waits for scenario namespaces to be deleted; a check for leftover cluster-scoped objects is planned and not built.
 - **Negative:** a single-node cluster can't reproduce some multi-node scheduling behavior.
 
 ## Alternatives considered
