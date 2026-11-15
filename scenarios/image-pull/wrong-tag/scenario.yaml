@@ -1,0 +1,19 @@
+id: image-pull/wrong-tag
+tier: plain
+params:
+  app: [checkout, billing, search, inventory]
+  replicas: [1, 2, 3]
+  bad_suffix: ["-rc1", "-rc3", "-hotfix", "-build7"]
+image: nginx:1.27-alpine
+report: "The latest release of {app} isn't finishing its rollout. Can you find out what is wrong?"
+fault:
+  category: image_pull
+  objects: ["deployment/{app}"]
+  detail: image tag does not exist in the registry
+  patch:
+    target: "deployment/{app}"
+    body: '{{"spec":{{"template":{{"spec":{{"containers":[{{"name":"web","image":"{image}{bad_suffix}"}}]}}}}}}}}'
+symptom:
+  wait_for: pod_waiting_reason
+  value: ImagePullBackOff
+  timeout_seconds: 180

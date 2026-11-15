@@ -310,8 +310,11 @@ Fix verification moved ahead of the agent because the headline metric depends on
 - **Open: failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
 - **Open: authenticated registry in kind.** The private registry scenario needs a local registry with credentials. The setup effort hasn't been checked.
 - **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
-- **Open: which kind node version to pin.** The local `kubectl` client is 1.34.1.
-- **Open: Docker engine on macOS.** Docker is installed, but the engine wasn't running during the check, and kind isn't installed yet.
+- **Open: `kubectl` version skew.** The M1 spike pinned `kindest/node:v1.37.0` (kind 0.33.0) in `triage/kind-config.yaml`. The local `kubectl` client is 1.34.1, which is outside the supported skew of one minor version. Basic commands worked in the spike. Upgrade `kubectl` or pin an older node image before M2.
+- **Open: cluster tools use plain HTTPS calls, not the Kubernetes Python client.** The spike calls the API server with `httpx` and the agent's token, because the client's generic request API changed in v37. RBAC enforcement is the same. Decide whether to keep this or move to the client's typed APIs.
+- **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
+- **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
+- **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.
 - **Open: whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
 
 ## Related work
