@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/dev_tools/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-15
+> Updated: 2026-11-15 (second run and A/B added)
 
 ## Overview
 
@@ -31,6 +31,31 @@ The project in one sentence: a harness injects a known fault into a local kind c
 | A model that always answers "fault found" would look good. | Healthy controls where the right answer is `no_fault`. | They measure invented diagnoses: 6 of 36 control runs in the full run. |
 | Counting `unknown` as wrong rewards guessing. | Count it as incorrect, and also report it separately. | Guessing and abstaining can then be told apart. |
 | Rolling back to the previous value resolves an outage. Is that a failed fix? | Dropped the quota and resource-profile scenario. | Scoring a working rollback as a failure is contestable. The private-registry scenario has one unambiguous answer. |
+
+## Distractors
+
+A distractor is a wrong but plausible document placed in the runbook collection on purpose. It tests whether the agent can tell the right source from a misleading one.
+
+**Why they are there.** Without distractors, the runbook test is trivial: one document holds the answer, the agent finds it, and that only proves search works. Real company wikis are full of outdated pages, staging instructions and notes about other teams' services. The hard part is choosing among them.
+
+**The kinds in `runbooks/`:**
+
+- **Stale versions:** the old region codes, the old shared pull secret.
+- **Wrong environment:** staging region codes that look just like the production ones.
+- **Wrong service:** an incident review that gives the search team's region code, which doesn't work for billing.
+- **Generic or unrelated:** crash-loop triage, quota requests, on-call escalation.
+
+**Example: the pull secret.** Two runbooks cover the private registry.
+
+| | `private-registry.md` | `private-registry-2025.md` |
+|---|---|---|
+| Role | The correct one | The distractor |
+| Updated | October 2026 | June 2025 |
+| What it says | Each team has its own pull secret. Payments uses `regcred-payments-2026q4`. The old shared secret was revoked. | Every namespace uses the shared secret `registry-credentials`. |
+
+The harness also creates `registry-credentials` in the namespace with a password the registry rejects, so the stale advice looks like it should work and doesn't.
+
+**Why the result matters.** Most of what the evaluation shows is true by design: hide a fact, and the agent without the runbook can't find it. The distractor result is not. Nothing forced the agent to follow the stale page. Each search hit shows its environment and last-updated date, and the agent could have compared them. It still proposed the revoked secret in 3 of 9 runs with the budget warning off. That is the kind of failure real runbooks would cause.
 
 ## Scenario design
 
@@ -97,10 +122,38 @@ Full run on 2026-11-15: 7 scenarios, 2 arms, 3 seeds, 3 repeats, 126 runs, all v
 - `healthy/steady` is 6/9 in both arms.
 - Without the runbook, the agent did not answer `unknown`. It guessed the pull secret name `regcred` and tried to forge the region digest.
 
+## Second full run and the budget-warning A/B
+
+After the first run, three things changed at once: the loop warned the agent when three tool calls were left and offered only the submit tool once the budget was used up, output was capped at 4,000 tokens per call, and `runbook/region-code` moved to the `Recreate` strategy. The second full run (same 126 runs, 82 minutes awake, $0.22) was mixed.
+
+| | First run | Second run |
+|---|---|---|
+| Runbook tier fix success, with runbooks | 13/18 | 10/18 |
+| `runbook/region-code`, with runbooks | 4/9 | 7/9 |
+| `runbook/pull-secret`, with runbooks | 9/9 | 3/9 |
+| Hard tier fix success, with runbooks | 7/9 | 9/9 |
+| Healthy controls correct, with runbooks | 15/18 | 11/18 |
+| Output tokens | 935,000 | 221,000 |
+
+An A/B then isolated the warning on the two scenarios that got worse, runbook arm, 9 runs per side:
+
+| Scenario | Warning off | Warning on |
+|---|---|---|
+| `healthy/steady`, diagnosis correct | 8/9 | 4/9 |
+| `runbook/pull-secret`, fix success | 6/9 | 2/9 |
+
+What this settled:
+
+- **The budget warning hurts, so it is off by default.** Told that it was running out of calls, the agent reported faults on a healthy namespace and stopped searching runbooks sooner. `--budget-warning-at` keeps it available for experiments.
+- **The output cap stays.** No runaway call, and output tokens fell by a factor of four.
+- **The distractor works.** On `runbook/pull-secret`, the agent chose the revoked secret from the stale runbook in 5 of 9 runs in the second run and 3 of 9 with the warning off. In the second run, every run that searched once chose the stale secret, and runs that searched twice chose the right one in 3 of 4. A single search returned the stale runbook's "Pull secret" section next to a section of the current runbook that is not the table.
+- **Nine runs per cell is not enough.** The same scenario and arm gave 9/9, then 3/9, then 6/9. Changing several things between runs made cause and effect hard to separate. Change one thing at a time and test it on the scenarios it should affect.
+- **The explanation for empty submissions was wrong.** They were blamed on naming the function in `tool_choice`. They still happen when only the submit tool is offered with `tool_choice: required`, each after 300 to 600 output tokens.
+
 ## Open problems
 
-- **Forced submission.** In the runbook arm, 6 of the 7 failed runs on the runbook and hard tiers hit the 15-call limit. Five then submitted unusable arguments three times in a row, and one answered `no_fault`. The extra tool makes the agent spend more calls. The lost runs are a loop bug, not evidence that runbooks mislead the agent. Planned fix: warn before the budget runs out so the agent concludes by choice.
-- **No output cap.** One model call ran for 581 seconds and produced about 133,000 tokens.
+- **Empty submissions.** When made to answer at the end of a long investigation, the model sometimes calls `submit_diagnosis` with `{}` three times in a row and the run gets no diagnosis: 6 of 126 runs in the second full run. The cause is not known. Planned fallback: ask for the answer as plain JSON text and parse it.
+- **Stale runbooks win a single search.** See the A/B section. This is a finding, not a bug to tune away, but section-level chunks may be splitting a runbook's table from the text that says which runbook is current.
 - **Long runs and sleep.** The full run took 5 hours 15 minutes, of which about 3 hours 50 minutes was the Mac asleep. Run long evaluations under `caffeinate -i`.
 - **The hard tier isn't hard.** `hard/target-port` is solved 9/9 without runbooks. The report text points at the Service.
 - **Docs tier not built.** No feature gate is chosen, and the field-drop behavior on 1.37 is unverified. A null result is expected.
