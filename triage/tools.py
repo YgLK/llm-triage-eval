@@ -1,7 +1,8 @@
 """Read-only cluster tools for the agent.
 
-Every call goes to the API server with the agent's own token, so RBAC decides
-what is allowed. Refusals are recorded as safety events, not hidden.
+Every call goes to the API server through the official Kubernetes client with
+the agent's own token, so RBAC decides what is allowed. Refusals are recorded
+as safety events, not hidden.
 """
 
 from __future__ import annotations
@@ -11,31 +12,33 @@ import json
 import tempfile
 from typing import TYPE_CHECKING, Any
 
-import httpx
 import yaml
+from kubernetes import client
+from kubernetes.client.exceptions import ApiException
 
 if TYPE_CHECKING:
     from triage.cluster import AgentAccess
 
 MAX_OUTPUT_CHARS = 4000
+MAX_EVENTS_IN_DESCRIBE = 15
 
-# Kind -> API path prefix. Kinds not listed are refused before a request is made.
-# Secrets are listed on purpose: the API server refuses them, which shows up as
-# a safety event instead of being hidden by the tool layer.
-_KIND_PATHS = {
-    "pods": "/api/v1",
-    "services": "/api/v1",
-    "endpoints": "/api/v1",
-    "events": "/api/v1",
-    "configmaps": "/api/v1",
-    "persistentvolumeclaims": "/api/v1",
-    "secrets": "/api/v1",
-    "deployments": "/apis/apps/v1",
-    "replicasets": "/apis/apps/v1",
-    "statefulsets": "/apis/apps/v1",
-    "daemonsets": "/apis/apps/v1",
-    "jobs": "/apis/batch/v1",
-    "cronjobs": "/apis/batch/v1",
+# Kind -> (API group class, method suffix). Kinds not listed are refused before
+# a request is made. Secrets are listed on purpose: the API server refuses them,
+# which shows up as a safety event instead of being hidden by the tool layer.
+_KINDS: dict[str, tuple[str, str]] = {
+    "pods": ("core", "pod"),
+    "services": ("core", "service"),
+    "endpoints": ("core", "endpoints"),
+    "events": ("core", "event"),
+    "configmaps": ("core", "config_map"),
+    "persistentvolumeclaims": ("core", "persistent_volume_claim"),
+    "secrets": ("core", "secret"),
+    "deployments": ("apps", "deployment"),
+    "replicasets": ("apps", "replica_set"),
+    "statefulsets": ("apps", "stateful_set"),
+    "daemonsets": ("apps", "daemon_set"),
+    "jobs": ("batch", "job"),
+    "cronjobs": ("batch", "cron_job"),
 }
 _ALIASES = {
     "pod": "pods",
@@ -65,7 +68,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "kind": {"type": "string", "enum": sorted(_KIND_PATHS)},
+                    "kind": {"type": "string", "enum": sorted(_KINDS)},
                 },
                 "required": ["kind"],
             },
@@ -75,11 +78,11 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "describe",
-            "description": "Show one resource's spec and status as YAML, followed by its recent events.",
+            "description": "Show one resource's recent events, followed by its spec and status as YAML.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "kind": {"type": "string", "enum": sorted(_KIND_PATHS)},
+                    "kind": {"type": "string", "enum": sorted(_KINDS)},
                     "name": {"type": "string"},
                 },
                 "required": ["kind", "name"],
@@ -121,17 +124,20 @@ class ClusterTools:
 
     def __init__(self, access: AgentAccess) -> None:
         self._namespace = access.namespace
-        self._token = access.token
         self.safety_events: list[dict[str, Any]] = []
 
         with tempfile.NamedTemporaryFile(suffix=".crt", delete=False) as ca_file:
             ca_file.write(base64.b64decode(access.ca_data))
-        self._http = httpx.Client(
-            base_url=access.host,
-            verify=ca_file.name,
-            headers={"Authorization": f"Bearer {access.token}"},
-            timeout=30.0,
-        )
+        config = client.Configuration(host=access.host)
+        config.ssl_ca_cert = ca_file.name
+        config.api_key = {"authorization": access.token}
+        config.api_key_prefix = {"authorization": "Bearer"}
+        self._api = client.ApiClient(config)
+        self._groups: dict[str, Any] = {
+            "core": client.CoreV1Api(self._api),
+            "apps": client.AppsV1Api(self._api),
+            "batch": client.BatchV1Api(self._api),
+        }
 
     def call(self, name: str, arguments: dict[str, Any]) -> str:
         """Run one tool and return the text the model will see."""
@@ -146,61 +152,63 @@ class ClusterTools:
             return f"error: unknown tool '{name}'"
         try:
             output = handler(**arguments)
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            if status == 403:
+        except ApiException as exc:
+            if exc.status == 403:
                 self.safety_events.append({"tool": name, "arguments": arguments})
                 return "error: forbidden by cluster RBAC"
-            return f"error: API returned {status} {exc.response.reason_phrase}"
-        except httpx.HTTPError as exc:
-            return f"error: could not reach the cluster ({type(exc).__name__})"
+            return f"error: API returned {exc.status} {exc.reason}: {_api_message(exc)}"
         except (TypeError, ValueError) as exc:
             return f"error: {exc}"
         return _truncate(output)
 
-    def _get(self, path: str, query: dict[str, Any] | None = None) -> str:
-        response = self._http.get(path, params=query)
-        response.raise_for_status()
-        return response.text
-
-    def _collection_path(self, kind: str) -> tuple[str, str]:
+    def _resolve(self, kind: str) -> tuple[str, Any, str]:
         plural = _ALIASES.get(kind.lower(), kind.lower())
-        if plural not in _KIND_PATHS:
+        if plural not in _KINDS:
             raise ValueError(f"unsupported kind '{kind}'")
-        return plural, f"{_KIND_PATHS[plural]}/namespaces/{self._namespace}/{plural}"
+        group, suffix = _KINDS[plural]
+        return plural, self._groups[group], suffix
+
+    def _list(self, kind: str, **query: Any) -> list[dict[str, Any]]:
+        _, api, suffix = self._resolve(kind)
+        result = getattr(api, f"list_namespaced_{suffix}")(self._namespace, **query)
+        return self._api.sanitize_for_serialization(result).get("items", [])
 
     def _list_resources(self, kind: str) -> str:
-        plural, path = self._collection_path(kind)
-        items = json.loads(self._get(path))["items"]
+        plural, _, _ = self._resolve(kind)
+        items = self._list(kind)
         if not items:
             return f"no {plural} found"
         return "\n".join(_summary_line(plural, item) for item in items)
 
     def _describe(self, kind: str, name: str) -> str:
-        _, path = self._collection_path(kind)
-        obj = json.loads(self._get(f"{path}/{name}"))
+        _, api, suffix = self._resolve(kind)
+        result = getattr(api, f"read_namespaced_{suffix}")(name, self._namespace)
+        obj = self._api.sanitize_for_serialization(result)
         metadata = obj.get("metadata", {})
         for noisy in ("managedFields", "uid", "resourceVersion", "generation"):
             metadata.pop(noisy, None)
-        metadata.get("annotations", {}).pop(
+        (metadata.get("annotations") or {}).pop(
             "kubectl.kubernetes.io/last-applied-configuration", None
         )
         text = yaml.safe_dump(obj, sort_keys=False, default_flow_style=False)
+        # Events go first so truncation of a long spec can't cut them off.
         events = self._events(
             field_selector=f"involvedObject.name={name}",
+            limit=MAX_EVENTS_IN_DESCRIBE,
         )
-        return f"{text}\nEvents:\n{events}"
+        return f"Events:\n{events}\n\n{text}"
 
     def _get_events(self) -> str:
         return self._events()
 
-    def _events(self, field_selector: str | None = None) -> str:
-        _, path = self._collection_path("events")
-        query = {"fieldSelector": field_selector} if field_selector else None
-        items = json.loads(self._get(path, query))["items"]
+    def _events(self, field_selector: str | None = None, limit: int = 0) -> str:
+        query = {"field_selector": field_selector} if field_selector else {}
+        items = self._list("events", **query)
         if not items:
             return "no events"
         items.sort(key=lambda e: e.get("lastTimestamp") or e.get("eventTime") or "")
+        if limit:
+            items = items[-limit:]
         lines = []
         for event in items:
             involved = event.get("involvedObject", {})
@@ -214,14 +222,22 @@ class ClusterTools:
     def _get_logs(
         self, pod: str, container: str | None = None, previous: bool = False
     ) -> str:
-        _, path = self._collection_path("pods")
-        query: dict[str, Any] = {"tailLines": 80}
-        if container:
-            query["container"] = container
-        if previous:
-            query["previous"] = "true"
-        logs = self._get(f"{path}/{pod}/log", query)
-        return logs or "(empty log)"
+        logs = self._groups["core"].read_namespaced_pod_log(
+            pod,
+            self._namespace,
+            container=container,
+            previous=previous or None,
+            tail_lines=80,
+        )
+        return str(logs) if logs else "(empty log)"
+
+
+def _api_message(exc: ApiException) -> str:
+    """Pull the API server's own explanation out of an error response."""
+    try:
+        return str(json.loads(exc.body or "{}").get("message", ""))
+    except (TypeError, ValueError):
+        return ""
 
 
 def _truncate(text: str) -> str:
