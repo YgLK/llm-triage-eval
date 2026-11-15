@@ -22,6 +22,7 @@ def test_scenarios_are_discovered() -> None:
         "runbook/region-code",
         "runbook/pull-secret",
         "hard/target-port",
+        "hard/red-herring",
     } <= ids
 
 
@@ -142,3 +143,18 @@ def test_pull_secret_scenario_names_the_secret_only_on_the_service_account() -> 
     assert scenario.pull_secrets.valid == (secret,)
     assert scenario.pull_secrets.revoked == ("registry-credentials",)
     assert secret not in scenario.report
+
+
+def test_red_herring_scenario_differs_from_its_plain_twin_only_by_the_exporter() -> (
+    None
+):
+    plain = load_scenario(Path("scenarios/service/selector-mismatch"), 3)
+    hard = load_scenario(Path("scenarios/hard/red-herring"), 3)
+    # Same seed, same parameters, same fault and same answer key.
+    assert hard.params == plain.params
+    assert hard.inject == plain.inject
+    assert hard.expected.objects == plain.expected.objects
+    assert hard.ignore_rollouts == ("report-exporter",)
+    names = [doc["metadata"]["name"] for doc in yaml.safe_load_all(hard.manifest)]
+    assert "report-exporter" in names
+    assert "report-exporter" not in plain.manifest

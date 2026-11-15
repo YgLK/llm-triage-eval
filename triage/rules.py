@@ -49,6 +49,22 @@ def _waiting_reasons(pod: dict[str, Any]) -> set[str]:
     }
 
 
+def _crashing(pod: dict[str, Any]) -> bool:
+    """True for a container that keeps exiting with an error.
+
+    Between restarts a crash-looping container is briefly `terminated`, not
+    `waiting`, so the waiting reason alone makes the result depend on timing.
+    """
+    for item in pod.get("status", {}).get("containerStatuses") or []:
+        states = (item.get("state", {}), item.get("lastState", {}))
+        exited = any(
+            state.get("terminated", {}).get("exitCode", 0) != 0 for state in states
+        )
+        if exited and item.get("restartCount", 0) >= 1:
+            return True
+    return False
+
+
 def _unschedulable(pod: dict[str, Any]) -> bool:
     return any(
         condition.get("type") == "PodScheduled"
@@ -93,6 +109,9 @@ def diagnose(objects: Objects) -> dict[str, Any]:
             hit = _waiting_reasons(pod) & reasons
             if hit:
                 return _fault(category, _workload_of(pod, objects), sorted(hit)[0])
+    for pod in pods:
+        if _crashing(pod):
+            return _fault("crash_loop", _workload_of(pod, objects), "restarting")
     for pod in pods:
         if _unschedulable(pod):
             return _fault("scheduling", _workload_of(pod, objects), "Unschedulable")

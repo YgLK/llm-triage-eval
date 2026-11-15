@@ -272,21 +272,6 @@ def patch(namespace: str, target: str, body: dict[str, Any]) -> None:
     kubectl("patch", target, "--namespace", namespace, "--patch", json.dumps(body))
 
 
-def wait_for_rollouts(namespace: str, timeout_seconds: int = 120) -> None:
-    names = kubectl(
-        "get", "deployments", "--namespace", namespace, "-o", "name"
-    ).split()
-    for name in names:
-        kubectl(
-            "rollout",
-            "status",
-            name,
-            "--namespace",
-            namespace,
-            f"--timeout={timeout_seconds}s",
-        )
-
-
 def wait_for_pod_waiting_reason(
     namespace: str, reason: str, timeout_seconds: int
 ) -> bool:
@@ -315,15 +300,6 @@ def wait_for_service_without_endpoints(
             return True
         time.sleep(2)
     return False
-
-
-def rollouts_complete(namespace: str, timeout_seconds: int) -> bool:
-    """Wait for every Deployment's rollout. False if any doesn't finish in time."""
-    try:
-        wait_for_rollouts(namespace, timeout_seconds)
-    except RuntimeError:
-        return False
-    return True
 
 
 def wait_for_namespaces_gone(namespaces: list[str], timeout_seconds: int = 120) -> None:
@@ -379,14 +355,23 @@ def rollout_restart(namespace: str) -> None:
     kubectl("rollout", "restart", "deployment", "--namespace", namespace, check=False)
 
 
-def wait_for_rollouts_complete(namespace: str, timeout_seconds: int) -> bool:
-    """Poll every Deployment against one shared deadline."""
+def wait_for_rollouts_complete(
+    namespace: str, timeout_seconds: int, ignore: tuple[str, ...] = ()
+) -> bool:
+    """Poll every Deployment against one shared deadline.
+
+    `ignore` names Deployments a scenario keeps broken on purpose.
+    """
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         listing = json.loads(
             kubectl("get", "deployments", "--namespace", namespace, "-o", "json")
         )
-        if all(rollout_complete(item) for item in listing["items"]):
+        if all(
+            rollout_complete(item)
+            for item in listing["items"]
+            if item["metadata"]["name"] not in ignore
+        ):
             return True
         time.sleep(3)
     return False

@@ -54,8 +54,14 @@ def test_target_names_cannot_carry_flags_or_paths(name: str) -> None:
     ['{"metadata": {"namespace": "kube-system"}}', '{"metadata": {"name": "other"}}'],
 )
 def test_patch_cannot_move_or_rename_the_object(body: str) -> None:
-    with pytest.raises(PatchRejectedError, match="name or namespace"):
-        parse_patch({"target": "deployment/checkout", "patch": body})
+    with pytest.raises(PatchRejectedError, match="name"):
+        parse_patch({"target": "deployment/checkout", "patch": body}, "sc-1")
+
+
+def test_patch_may_repeat_the_objects_own_name_and_namespace() -> None:
+    body = '{"metadata": {"name": "checkout", "namespace": "sc-1"}, "spec": {"paused": false}}'
+    patch = parse_patch({"target": "deployment/checkout", "patch": body}, "sc-1")
+    assert patch.target == "deployment/checkout"
 
 
 @pytest.mark.parametrize("body", ["", "[]", "just text", "{", "{}", None])

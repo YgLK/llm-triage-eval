@@ -79,6 +79,9 @@ class Scenario(_Model):
     # Restart the Deployments after injecting, for faults in a ConfigMap that
     # pods only read at startup.
     restart_after_inject: bool = False
+    # Deployments that are broken in the healthy state on purpose, as a red
+    # herring. The harness doesn't wait for them.
+    ignore_rollouts: tuple[str, ...] = ()
     expected: Expected
     symptom: Symptom
     fix_check: Checks = Field(default_factory=dict)

@@ -138,7 +138,9 @@ def _wait_for_symptom(scenario: Scenario, namespace: str) -> bool:
         return cluster.wait_for_service_without_endpoints(
             namespace, str(symptom.value), symptom.timeout_seconds
         )
-    return cluster.rollouts_complete(namespace, symptom.timeout_seconds)
+    return cluster.wait_for_rollouts_complete(
+        namespace, symptom.timeout_seconds, scenario.ignore_rollouts
+    )
 
 
 def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
@@ -153,7 +155,7 @@ def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
     for name in scenario.pull_secrets.revoked:
         cluster.create_pull_secret(namespace, name, valid=False)
     cluster.apply_manifest(namespace, scenario.manifest)
-    if not cluster.rollouts_complete(namespace, 120):
+    if not cluster.wait_for_rollouts_complete(namespace, 120, scenario.ignore_rollouts):
         raise InvalidScenarioError("healthy app did not become ready")
 
     # A preserve_check that fails on the healthy app would fail every fix.
