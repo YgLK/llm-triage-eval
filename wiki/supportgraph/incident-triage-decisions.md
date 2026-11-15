@@ -182,6 +182,25 @@ On the runbook scenarios it searched two to four times per run, where V4 Flash o
 
 **Decision:** V4.1 Flash 1017 on DeepInfra is the harness default from here on (`DEFAULT_MODEL` and `DEFAULT_PROVIDER` in `triage/harness.py`). It is a dated snapshot, and it removes the empty-submission failures. Results before this point were measured on V4 Flash and are not comparable with later runs.
 
+## Red-herring scenario
+
+`hard/red-herring` is the same fault as the plain `service/selector-mismatch` (a Service whose selector matches no pods), plus an unrelated `report-exporter` Deployment that crash-loops from before the fault. Same seeds give the same parameters and answer key in both, so a drop in accuracy would be the effect of the red herring alone.
+
+Both arms, 3 seeds, 3 repeats, on V4.1 Flash 1017:
+
+| | Plain twin | Red herring |
+|---|---|---|
+| Agent, diagnosis correct | 18/18 | 18/18 |
+| Agent, fix success | 15/18 | 16/18 |
+| Rules, diagnosis correct | 3/3 | 0/3 |
+
+- **The red herring did not fool the agent.** It named the Service every time and never proposed a patch to the exporter. It spent about two more tool calls per run.
+- **It does fool the rules.** They can't read the report, so they blame the crash-looping exporter.
+- **Four of the five failed fixes were the harness's fault.** The validator rejected any patch whose body carried `metadata.name` or `metadata.namespace`, even when they repeated the object's own name and namespace. It now rejects only a different value. A rerun of the plain twin with runbooks went from 6/9 to 9/9.
+- **The rules baseline depended on timing.** Between restarts a crash-looping container is `terminated`, not `waiting`, so the first rules run missed the exporter and scored 3/3 by luck. The rule now also counts a container that has restarted after a non-zero exit. Results on the other scenarios did not change.
+
+The hard tier is still not hard for this model: both hard scenarios are solved in every run.
+
 ## Open problems
 
 - **Empty submissions.** When made to answer at the end of a long investigation, the model sometimes calls `submit_diagnosis` with `{}` three times in a row and the run gets no diagnosis: 6 of 126 runs in the second full run. The cause is not known. Planned fallback: ask for the answer as plain JSON text and parse it.
