@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from triage.checks import rollout_complete
+
 ADMIN_KUBECONFIG = Path("outputs/dev_tools/triage/admin.kubeconfig")
 KIND_CONFIG = Path(__file__).with_name("kind-config.yaml")
 CLUSTER_NAME = "triage"
@@ -325,3 +327,58 @@ def wait_for_namespaces_gone(namespaces: list[str], timeout_seconds: int = 120) 
             f"--timeout={timeout_seconds}s",
             check=False,
         )
+
+
+def try_patch(
+    namespace: str, target: str, body: dict[str, Any], dry_run: bool = False
+) -> str:
+    """Apply a strategic merge patch. Returns "" on success, else the error text."""
+    command = [
+        kubectl_path(),
+        "--kubeconfig",
+        str(ADMIN_KUBECONFIG),
+        "patch",
+        target,
+        "--namespace",
+        namespace,
+        "--type=strategic",
+        "--patch",
+        json.dumps(body),
+    ]
+    if dry_run:
+        command.append("--dry-run=server")
+    result = _run(*command)
+    return "" if result.returncode == 0 else result.stderr.strip()
+
+
+def list_fixable_objects(namespace: str) -> list[dict[str, Any]]:
+    """Every object of a kind a fix may touch, for before and after comparison."""
+    listing = json.loads(
+        kubectl(
+            "get",
+            "deployments,services,configmaps,persistentvolumeclaims",
+            "--namespace",
+            namespace,
+            "-o",
+            "json",
+        )
+    )
+    items: list[dict[str, Any]] = listing["items"]
+    return items
+
+
+def rollout_restart(namespace: str) -> None:
+    kubectl("rollout", "restart", "deployment", "--namespace", namespace, check=False)
+
+
+def wait_for_rollouts_complete(namespace: str, timeout_seconds: int) -> bool:
+    """Poll every Deployment against one shared deadline."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        listing = json.loads(
+            kubectl("get", "deployments", "--namespace", namespace, "-o", "json")
+        )
+        if all(rollout_complete(item) for item in listing["items"]):
+            return True
+        time.sleep(3)
+    return False

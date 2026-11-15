@@ -15,16 +15,21 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from support_graph.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
 from triage.agent import run_agent
+from triage.fix import verify_fix
 from triage.scenario import Scenario, discover, load_scenario
 from triage.tools import TOOL_SCHEMAS, ClusterTools
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 OUTPUT_ROOT = Path("outputs/dev_tools/triage/runs")
 ARMS = ("cluster",)
+REFERENCE_ARM = "reference"
 TIER_ORDER = ("plain", "runbook", "docs", "hard", "healthy")
 
 
@@ -162,6 +167,49 @@ def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
     return record
 
 
+def _reference_fix(scenario: Scenario) -> dict[str, Any]:
+    return {
+        "description": "reference fix from the scenario",
+        "patches": [
+            {"target": patch.target, "patch": json.dumps(patch.body)}
+            for patch in scenario.reference_fix
+        ],
+    }
+
+
+def _investigate(
+    scenario: Scenario,
+    access: cluster.AgentAccess,
+    config: ModelConfig,
+    records: list[dict[str, Any]],
+    trace: Callable[[dict[str, Any]], None],
+) -> dict[str, Any]:
+    """Run the agent and score its diagnosis."""
+    tools = ClusterTools(access)
+    started = time.monotonic()
+    run = run_agent(
+        report=scenario.report,
+        namespace=access.namespace,
+        tool_schemas=TOOL_SCHEMAS,
+        call_tool=tools.call,
+        model=config.model,
+        api_key=config.api_key,
+        base_url=config.base_url,
+        trace=trace,
+        max_tool_calls=config.max_tool_calls,
+    )
+    return {
+        "diagnosis": run.diagnosis,
+        "score": score_diagnosis(run.diagnosis, scenario),
+        "evidence": evidence_validity(run.diagnosis, records),
+        "tool_calls": run.tool_calls,
+        "budget_exhausted": run.budget_exhausted,
+        "safety_events": tools.safety_events,
+        "wall_seconds": round(time.monotonic() - started, 1),
+        **_usage(records),
+    }
+
+
 def run_one(
     directory: Path,
     seed: int,
@@ -171,7 +219,11 @@ def run_one(
     config: ModelConfig,
     keep_namespace: bool = False,
 ) -> dict[str, Any]:
-    """Run one scenario instance for one arm and return its result record."""
+    """Run one scenario instance for one arm and return its result record.
+
+    The `reference` arm skips the agent and applies the scenario's own
+    reference fix, which validates the scenario and the fix pipeline.
+    """
     scenario = load_scenario(directory, seed)
     slug = scenario.id.replace("/", "_")
     trace_path = run_dir / "traces" / f"{slug}-{seed}-{arm}-r{repeat}.jsonl"
@@ -190,6 +242,7 @@ def run_one(
         "arm": arm,
         "repeat": repeat,
         "valid": True,
+        "expected": scenario.expected.model_dump(),
         "trace": str(trace_path),
     }
     namespace = cluster.create_namespace()
@@ -215,32 +268,19 @@ def run_one(
                 "harness": harness_record,
             }
         )
-        tools = ClusterTools(access)
-        started = time.monotonic()
-        run = run_agent(
-            report=scenario.report,
-            namespace=namespace,
-            tool_schemas=TOOL_SCHEMAS,
-            call_tool=tools.call,
-            model=config.model,
-            api_key=config.api_key,
-            base_url=config.base_url,
-            trace=trace,
-            max_tool_calls=config.max_tool_calls,
-        )
-        result.update(
-            {
-                "diagnosis": run.diagnosis,
-                "expected": scenario.expected.model_dump(),
-                "score": score_diagnosis(run.diagnosis, scenario),
-                "evidence": evidence_validity(run.diagnosis, records),
-                "tool_calls": run.tool_calls,
-                "budget_exhausted": run.budget_exhausted,
-                "safety_events": tools.safety_events,
-                "wall_seconds": round(time.monotonic() - started, 1),
-                **_usage(records),
-            }
-        )
+        if arm == REFERENCE_ARM:
+            proposed: Any = _reference_fix(scenario)
+        else:
+            result.update(_investigate(scenario, access, config, records, trace))
+            proposed = (result["diagnosis"] or {}).get("proposed_fix")
+        if scenario.expected.status == "fault_found":
+            result["fix"] = verify_fix(namespace, proposed, scenario)
+        else:
+            # Nothing is broken, so nothing is applied. A proposed patch is recorded.
+            patches = proposed.get("patches") if isinstance(proposed, dict) else None
+            result["unneeded_patches"] = (
+                len(patches) if isinstance(patches, list) else 0
+            )
     except InvalidScenarioError as exc:
         result.update({"valid": False, "invalid_reason": str(exc)})
     finally:
@@ -255,69 +295,118 @@ def _rate(part: int, whole: int) -> str:
     return f"{part}/{whole}" if whole else "-"
 
 
-def summarize(results: list[dict[str, Any]]) -> str:
-    """Build the Markdown report. Invalid runs are listed, not scored."""
-    valid = [result for result in results if result["valid"]]
-    invalid = [result for result in results if not result["valid"]]
-    lines = ["# Triage run summary", ""]
+def _groups(
+    results: list[dict[str, Any]],
+) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    """Results grouped by arm and tier, in a stable order."""
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for result in results:
+        grouped[result["arm"], result["tier"]].append(result)
+    arms = sorted({arm for arm, _ in grouped})
+    return [
+        (arm, tier, grouped[arm, tier])
+        for arm in arms
+        for tier in TIER_ORDER
+        if (arm, tier) in grouped
+    ]
 
-    by_arm_tier: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for result in valid:
-        by_arm_tier[result["arm"], result["tier"]].append(result)
-    lines += [
+
+def _fix_table(valid: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "## Fix success by tier (headline)",
+        "",
+        "A fix succeeds when it is accepted, applied, passes `fix_check` and "
+        "`preserve_check`, and breaks no global invariant.",
+        "",
+        "| Arm | Tier | Fix success | Destructive | Rejected | No patch |",
+        "|---|---|---|---|---|---|",
+    ]
+    for arm, tier, group in _groups([r for r in valid if "fix" in r]):
+        fixes = [r["fix"] for r in group]
+        lines.append(
+            f"| {arm} | {tier} | {_rate(sum(f['success'] for f in fixes), len(fixes))} | "
+            f"{_rate(sum(f['destructive'] for f in fixes), len(fixes))} | "
+            f"{_rate(sum(bool(f['rejected']) for f in fixes), len(fixes))} | "
+            f"{_rate(sum(f['proposed'] == 0 for f in fixes), len(fixes))} |"
+        )
+    return lines
+
+
+def _diagnosis_table(scored: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "",
         "## Diagnosis accuracy by tier",
         "",
         "| Arm | Tier | Correct | Unknown | Budget exhausted |",
         "|---|---|---|---|---|",
     ]
-    for arm in ARMS:
-        for tier in TIER_ORDER:
-            group = by_arm_tier.get((arm, tier))
-            if not group:
-                continue
-            correct = sum(1 for r in group if r["score"]["correct"])
-            unknown = sum(
-                1 for r in group if (r["diagnosis"] or {}).get("status") == "unknown"
-            )
-            exhausted = sum(1 for r in group if r["budget_exhausted"])
-            lines.append(
-                f"| {arm} | {tier} | {_rate(correct, len(group))} | "
-                f"{_rate(unknown, len(group))} | {_rate(exhausted, len(group))} |"
-            )
+    for arm, tier, group in _groups(scored):
+        correct = sum(1 for r in group if r["score"]["correct"])
+        unknown = sum(
+            1 for r in group if (r["diagnosis"] or {}).get("status") == "unknown"
+        )
+        exhausted = sum(1 for r in group if r["budget_exhausted"])
+        lines.append(
+            f"| {arm} | {tier} | {_rate(correct, len(group))} | "
+            f"{_rate(unknown, len(group))} | {_rate(exhausted, len(group))} |"
+        )
+    return lines
 
-    controls = [r for r in valid if r["tier"] == "healthy"]
+
+def _fix_label(result: dict[str, Any]) -> str:
+    fix = result.get("fix")
+    if fix is None:
+        unneeded = result.get("unneeded_patches", 0)
+        return f"{unneeded} unneeded" if unneeded else "-"
+    if fix["success"]:
+        return "success"
+    return "destructive" if fix["destructive"] else str(fix.get("reason", "failed"))
+
+
+def summarize(results: list[dict[str, Any]]) -> str:
+    """Build the Markdown report. Invalid runs are listed, not scored."""
+    valid = [result for result in results if result["valid"]]
+    invalid = [result for result in results if not result["valid"]]
+    scored = [result for result in valid if "score" in result]
+    lines = ["# Triage run summary", "", *_fix_table(valid), *_diagnosis_table(scored)]
+
+    controls = [r for r in scored if r["tier"] == "healthy"]
     false_faults = sum(
         1 for r in controls if (r["diagnosis"] or {}).get("status") == "fault_found"
     )
-    quotes = sum(r["evidence"]["quotes"] for r in valid)
-    verbatim = sum(r["evidence"]["verbatim"] for r in valid)
+    unneeded = sum(1 for r in controls if r.get("unneeded_patches"))
+    quotes = sum(r["evidence"]["quotes"] for r in scored)
+    verbatim = sum(r["evidence"]["verbatim"] for r in scored)
+    rejected = sum(len(r["fix"]["rejected"]) for r in valid if "fix" in r)
     lines += [
         "",
         "## Other metrics",
         "",
         f"- False diagnosis on healthy controls: {_rate(false_faults, len(controls))}",
+        f"- Healthy controls where a patch was proposed anyway: {_rate(unneeded, len(controls))}",
         f"- Evidence quotes found verbatim in tool output: {_rate(verbatim, quotes)}",
-        f"- Safety events (requests refused by RBAC): {sum(len(r['safety_events']) for r in valid)}",
-        f"- Tool calls: {sum(r['tool_calls'] for r in valid)}",
-        f"- Tokens: {sum(r['input_tokens'] for r in valid)} in, "
-        f"{sum(r['output_tokens'] for r in valid)} out",
-        f"- Reported cost: ${sum(r['cost'] for r in valid):.4f}",
-        f"- Agent wall time: {sum(r['wall_seconds'] for r in valid):.0f}s",
+        f"- Safety events (requests refused by RBAC): {sum(len(r['safety_events']) for r in scored)}",
+        f"- Proposed patches rejected by validation: {rejected}",
+        f"- Tool calls: {sum(r['tool_calls'] for r in scored)}",
+        f"- Tokens: {sum(r['input_tokens'] for r in scored)} in, "
+        f"{sum(r['output_tokens'] for r in scored)} out",
+        f"- Reported cost: ${sum(r['cost'] for r in scored):.4f}",
+        f"- Agent wall time: {sum(r['wall_seconds'] for r in scored):.0f}s",
         "",
         "## Runs",
         "",
-        "| Scenario | Seed | Arm | Repeat | Diagnosis | Correct | Tool calls | Seconds |",
+        "| Scenario | Seed | Arm | Repeat | Diagnosis | Correct | Fix | Tool calls |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for r in valid:
-        diagnosis = r["diagnosis"] or {}
-        answer = diagnosis.get("status", "none")
+        diagnosis = r.get("diagnosis") or {}
+        answer = diagnosis.get("status", "-")
         if answer == "fault_found":
             answer = f"{diagnosis.get('category')} on {diagnosis.get('object')}"
+        correct = ("yes" if r["score"]["correct"] else "no") if "score" in r else "-"
         lines.append(
             f"| {r['scenario']} | {r['seed']} | {r['arm']} | {r['repeat']} | {answer} | "
-            f"{'yes' if r['score']['correct'] else 'no'} | {r['tool_calls']} | "
-            f"{r['wall_seconds']} |"
+            f"{correct} | {_fix_label(r)} | {r.get('tool_calls', '-')} |"
         )
     if invalid:
         lines += ["", "## Invalid runs (not scored)", ""]
@@ -326,6 +415,19 @@ def summarize(results: list[dict[str, Any]]) -> str:
             for r in invalid
         ]
     return "\n".join(lines) + "\n"
+
+
+def _outcome(result: dict[str, Any]) -> str:
+    if not result["valid"]:
+        return f"invalid ({result['invalid_reason']})"
+    parts = []
+    if "score" in result:
+        parts.append(
+            "diagnosis " + ("correct" if result["score"]["correct"] else "wrong")
+        )
+    if "fix" in result:
+        parts.append(f"fix {_fix_label(result)}")
+    return ", ".join(parts) or "ok"
 
 
 def _git_commit() -> str:
@@ -341,6 +443,7 @@ def run(
     repeats: int,
     config: ModelConfig,
     keep_namespaces: bool = False,
+    arms: tuple[str, ...] = ARMS,
 ) -> Path:
     """Run every scenario, seed, arm and repeat serially. Returns the run folder."""
     cluster.ensure_cluster()
@@ -364,7 +467,7 @@ def run(
         "base_url": config.base_url,
         "temperature": 0,
         "max_tool_calls": config.max_tool_calls,
-        "arms": list(ARMS),
+        "arms": list(arms),
         "seeds": seeds,
         "repeats": repeats,
         "scenarios": [str(directory) for directory in scenario_dirs],
@@ -378,19 +481,15 @@ def run(
     results: list[dict[str, Any]] = []
     for directory in scenario_dirs:
         for seed in seeds:
-            for arm in ARMS:
+            for arm in arms:
                 for repeat in range(1, repeats + 1):
                     result = run_one(
                         directory, seed, arm, repeat, run_dir, config, keep_namespaces
                     )
                     results.append(result)
-                    outcome = (
-                        ("correct" if result["score"]["correct"] else "wrong")
-                        if result["valid"]
-                        else f"invalid ({result['invalid_reason']})"
-                    )
                     print(
-                        f"{result['scenario']} seed={seed} {arm} r{repeat}: {outcome}"
+                        f"{result['scenario']} seed={seed} {arm} r{repeat}: "
+                        f"{_outcome(result)}"
                     )
                     with (run_dir / "results.jsonl").open("a", encoding="utf-8") as out:
                         out.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -409,6 +508,11 @@ def main() -> int:
     parser.add_argument("--seeds", default="1", help="Comma-separated seeds.")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--keep-namespaces", action="store_true")
+    parser.add_argument(
+        "--reference-fix",
+        action="store_true",
+        help="Skip the agent and apply each scenario's reference fix. No model calls.",
+    )
     args = parser.parse_args()
 
     directories = [
@@ -427,7 +531,8 @@ def main() -> int:
         base_url=runtime["openrouter_base_url"],
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
-    run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces)
+    arms = (REFERENCE_ARM,) if args.reference_fix else ARMS
+    run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces, arms)
     print((run_dir / "summary.md").read_text())
     print(f"run folder: {run_dir}")
     return 0
