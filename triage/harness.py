@@ -42,6 +42,8 @@ class ModelConfig:
     base_url: str
     max_tool_calls: int = 15
     provider: str | None = None
+    # Warn the agent when this many tool calls are left. 0 turns the warning off.
+    budget_warning_at: int = 0
 
 
 class InvalidScenarioError(Exception):
@@ -221,6 +223,7 @@ def _investigate(
         trace=trace,
         max_tool_calls=config.max_tool_calls,
         provider=config.provider,
+        budget_warning_at=config.budget_warning_at,
     )
     return {
         "diagnosis": run.diagnosis,
@@ -565,6 +568,7 @@ def run(
         "base_url": config.base_url,
         "temperature": 0,
         "max_tool_calls": config.max_tool_calls,
+        "budget_warning_at": config.budget_warning_at,
         "arms": list(arms),
         "seeds": seeds,
         "repeats": repeats,
@@ -640,6 +644,12 @@ def main() -> int:
         help="Pin one OpenRouter upstream provider, with fallbacks off.",
     )
     parser.add_argument(
+        "--budget-warning-at",
+        type=int,
+        default=0,
+        help="Warn the agent when this many tool calls are left. Off by default.",
+    )
+    parser.add_argument(
         "--summarize",
         type=Path,
         help="Rebuild the summary of an existing run folder and exit.",
@@ -672,6 +682,7 @@ def main() -> int:
         api_key=secrets["SUPPORT_GRAPH_OPENROUTER_API_KEY"],
         base_url=runtime["openrouter_base_url"],
         provider=args.provider,
+        budget_warning_at=args.budget_warning_at,
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
     arms = tuple(args.arms.split(","))

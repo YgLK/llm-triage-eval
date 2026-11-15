@@ -100,6 +100,16 @@ SUBMIT_SCHEMA: dict[str, Any] = {
 
 MAX_INVALID_SUBMISSIONS = 2
 MODEL_ATTEMPTS = 3
+MAX_NUDGES = 2
+# Off by default. In an A/B on two scenarios, warning the model that three
+# calls were left lowered accuracy (see the wiki's incident triage decisions).
+BUDGET_WARNING_AT = 0
+MAX_OUTPUT_TOKENS = 4000
+FINAL_PROMPT = (
+    "Stop investigating and call submit_diagnosis now. Fill in status, and for a "
+    "fault also category, object, evidence and proposed_fix, from what you have "
+    'already seen. Use status "unknown" if the evidence does not support a diagnosis.'
+)
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 RETRY_DELAY_SECONDS = 3
 
@@ -191,24 +201,89 @@ def _request_body(
     model: str,
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
-    forced: bool,
+    submit_only: bool,
     provider: str | None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "model": model,
         "messages": messages,
-        "tools": tools,
+        "tools": [SUBMIT_SCHEMA] if submit_only else tools,
         "temperature": 0,
+        # One runaway call once produced about 133,000 tokens.
+        "max_tokens": MAX_OUTPUT_TOKENS,
     }
     if provider:
         # Pin one upstream provider, so routing can't change between calls.
         body["provider"] = {"order": [provider], "allow_fallbacks": False}
-    if forced:
-        body["tool_choice"] = {
-            "type": "function",
-            "function": {"name": "submit_diagnosis"},
-        }
+    if submit_only:
+        # Only the submit tool is offered and one call is required. Naming the
+        # function in tool_choice made the model return empty arguments.
+        body["tool_choice"] = "required"
     return body
+
+
+@dataclass
+class _State:
+    tool_calls_used: int = 0
+    submit_only: bool = False
+    exhausted: bool = False
+    warned: bool = False
+    invalid_submissions: int = 0
+    nudges: int = 0
+    diagnosis: dict[str, Any] | None = None
+    done: bool = False
+
+    def result(self) -> AgentRun:
+        return AgentRun(self.diagnosis, self.tool_calls_used, self.exhausted)
+
+
+def _handle_call(
+    state: _State,
+    call: dict[str, Any],
+    call_tool: Callable[[str, dict[str, Any]], str],
+    max_tool_calls: int,
+) -> tuple[Any, str]:
+    """Run one tool call. Returns its parsed arguments and the result text."""
+    name = call["function"]["name"]
+    try:
+        arguments = json.loads(call["function"]["arguments"] or "{}")
+    except json.JSONDecodeError:
+        arguments = None
+    if name == "submit_diagnosis":
+        problem = submission_error(arguments)
+        if problem is None:
+            state.diagnosis = arguments
+            state.done = True
+            return arguments, "accepted"
+        state.invalid_submissions += 1
+        state.submit_only = True
+        if state.invalid_submissions > MAX_INVALID_SUBMISSIONS:
+            state.done = True
+        return arguments, f"error: {problem}. Call submit_diagnosis again."
+    if arguments is None:
+        return arguments, "error: arguments were not valid JSON"
+    if state.tool_calls_used >= max_tool_calls:
+        return arguments, "error: tool budget used up, call submit_diagnosis"
+    state.tool_calls_used += 1
+    return arguments, call_tool(name, arguments)
+
+
+def _budget_message(
+    state: _State, max_tool_calls: int, warning_at: int = BUDGET_WARNING_AT
+) -> str | None:
+    """Tell the model where its budget stands, once near the end and once at it."""
+    remaining = max_tool_calls - state.tool_calls_used
+    if remaining <= 0 and not state.submit_only:
+        state.submit_only = True
+        state.exhausted = True
+        return FINAL_PROMPT
+    if 0 < remaining <= warning_at and not state.warned:
+        state.warned = True
+        return (
+            f"You have {remaining} tool calls left. Use them only if you need them, "
+            "then call submit_diagnosis with the conclusion your evidence supports."
+        )
+    return None
 
 
 def run_agent(
@@ -224,10 +299,14 @@ def run_agent(
     max_tool_calls: int = 15,
     timeout_seconds: float = 120.0,
     provider: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+    budget_warning_at: int = BUDGET_WARNING_AT,
 ) -> AgentRun:
     """Investigate until the model submits a diagnosis or the budget runs out.
 
-    The diagnosis is None if the model never submitted one.
+    The model is warned when a few tool calls are left, so it can conclude by
+    choice. When the budget is used up, only the submit tool is offered. The
+    diagnosis is None if the model never submitted a usable one.
     """
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -240,64 +319,38 @@ def run_agent(
         },
     ]
     tools = [*tool_schemas, SUBMIT_SCHEMA]
-    tool_calls_used = 0
-    forced = False
-    exhausted = False
-    invalid_submissions = 0
+    state = _State()
 
-    with httpx.Client(timeout=timeout_seconds) as http:
-        # Extra turns after the budget is spent, to force and repair a submission.
+    with httpx.Client(timeout=timeout_seconds, transport=transport) as http:
+        # Extra turns after the budget is spent, to ask for and repair a submission.
         for step in range(max_tool_calls + 3 + MAX_INVALID_SUBMISSIONS):
-            body = _request_body(model, messages, tools, forced, provider)
+            body = _request_body(model, messages, tools, state.submit_only, provider)
             message = _call_model(http, base_url, api_key, body, step, trace)
             if message is None:
-                return AgentRun(None, tool_calls_used, exhausted)
+                return state.result()
+            calls = message.get("tool_calls") or []
             assistant: dict[str, Any] = {
                 "role": "assistant",
                 "content": message.get("content") or "",
             }
-            calls = message.get("tool_calls") or []
             if calls:
                 assistant["tool_calls"] = calls
             messages.append(assistant)
 
             if not calls:
-                if forced:
-                    return AgentRun(None, tool_calls_used, exhausted)
-                forced = True
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "Call submit_diagnosis now with your conclusion.",
-                    }
-                )
+                state.nudges += 1
+                if state.nudges > MAX_NUDGES:
+                    return state.result()
+                state.submit_only = True
+                messages.append({"role": "user", "content": FINAL_PROMPT})
                 continue
 
             for call in calls:
+                arguments, result = _handle_call(state, call, call_tool, max_tool_calls)
                 name = call["function"]["name"]
-                try:
-                    arguments = json.loads(call["function"]["arguments"] or "{}")
-                except json.JSONDecodeError:
-                    arguments = None
-                if name == "submit_diagnosis":
-                    problem = submission_error(arguments)
-                    if problem is None:
-                        trace(
-                            {"type": "diagnosis", "step": step, "diagnosis": arguments}
-                        )
-                        return AgentRun(arguments, tool_calls_used, exhausted)
-                    invalid_submissions += 1
-                    if invalid_submissions > MAX_INVALID_SUBMISSIONS:
-                        return AgentRun(None, tool_calls_used, exhausted)
-                    forced = True
-                    result = f"error: {problem}. Call submit_diagnosis again."
-                elif arguments is None:
-                    result = "error: arguments were not valid JSON"
-                elif tool_calls_used >= max_tool_calls:
-                    result = "error: tool budget exhausted, call submit_diagnosis"
-                else:
-                    tool_calls_used += 1
-                    result = call_tool(name, arguments)
+                if state.diagnosis is not None:
+                    trace({"type": "diagnosis", "step": step, "diagnosis": arguments})
+                    return state.result()
                 trace(
                     {
                         "type": "tool_result",
@@ -310,7 +363,10 @@ def run_agent(
                 messages.append(
                     {"role": "tool", "tool_call_id": call["id"], "content": result}
                 )
-            if tool_calls_used >= max_tool_calls:
-                forced = True
-                exhausted = True
-    return AgentRun(None, tool_calls_used, exhausted)
+            if state.done:
+                return state.result()
+            note = _budget_message(state, max_tool_calls, budget_warning_at)
+            if note:
+                trace({"type": "budget_note", "step": step, "content": note})
+                messages.append({"role": "user", "content": note})
+    return state.result()

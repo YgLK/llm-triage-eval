@@ -1,0 +1,140 @@
+"""Offline tests for the agent loop, with a scripted fake model."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+
+from triage.agent import FINAL_PROMPT, run_agent
+
+VALID = {"status": "no_fault", "evidence": []}
+
+
+def _call(name: str, arguments: dict[str, Any], call_id: str = "c1") -> dict[str, Any]:
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(arguments)},
+    }
+
+
+class FakeModel:
+    """Replies with scripted tool calls and records every request body."""
+
+    def __init__(self, turns: list[list[dict[str, Any]]]) -> None:
+        self._turns = turns
+        self.requests: list[dict[str, Any]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(json.loads(request.content))
+        calls = self._turns[min(len(self.requests) - 1, len(self._turns) - 1)]
+        message = {"role": "assistant", "content": "", "tool_calls": calls}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+
+def _run(
+    model: FakeModel, max_tool_calls: int = 5, budget_warning_at: int = 0
+) -> tuple[Any, list[dict[str, Any]]]:
+    records: list[dict[str, Any]] = []
+    run = run_agent(
+        report="something is wrong",
+        namespace="sc-test",
+        tool_schemas=[],
+        call_tool=lambda _name, _arguments: "ok",
+        model="fake",
+        api_key="unused",
+        base_url="http://model.test",
+        trace=records.append,
+        max_tool_calls=max_tool_calls,
+        transport=httpx.MockTransport(model),
+        budget_warning_at=budget_warning_at,
+    )
+    return run, records
+
+
+def _user_messages(request: dict[str, Any]) -> list[str]:
+    return [m["content"] for m in request["messages"] if m["role"] == "user"]
+
+
+def test_submission_ends_the_run() -> None:
+    model = FakeModel([[_call("get_events", {})], [_call("submit_diagnosis", VALID)]])
+    run, _ = _run(model)
+    assert run.diagnosis == VALID
+    assert run.tool_calls == 1
+    assert not run.budget_exhausted
+
+
+def test_model_is_warned_before_the_budget_runs_out() -> None:
+    model = FakeModel(
+        [
+            [_call("get_events", {})],
+            [_call("get_events", {})],
+            [_call("submit_diagnosis", VALID)],
+        ]
+    )
+    run, _ = _run(model, max_tool_calls=5, budget_warning_at=3)
+    # After the second call three are left, which triggers the warning once.
+    assert "You have 3 tool calls left" in _user_messages(model.requests[2])[-1]
+    assert not run.budget_exhausted
+    assert "tool_choice" not in model.requests[2]
+
+
+def test_exhausted_budget_offers_only_the_submit_tool() -> None:
+    investigate = [_call("get_events", {}, "a"), _call("get_events", {}, "b")]
+    model = FakeModel([investigate, [_call("submit_diagnosis", VALID)]])
+    run, _ = _run(model, max_tool_calls=2)
+    final = model.requests[1]
+    assert run.budget_exhausted
+    assert run.diagnosis == VALID
+    assert _user_messages(final)[-1] == FINAL_PROMPT
+    assert [tool["function"]["name"] for tool in final["tools"]] == ["submit_diagnosis"]
+    assert final["tool_choice"] == "required"
+
+
+def test_empty_submission_can_be_repaired() -> None:
+    model = FakeModel(
+        [[_call("submit_diagnosis", {})], [_call("submit_diagnosis", VALID)]]
+    )
+    run, records = _run(model)
+    assert run.diagnosis == VALID
+    errors = [r["result"] for r in records if r["type"] == "tool_result"]
+    assert "status is required" in errors[0]
+
+
+def test_repeated_empty_submissions_give_no_diagnosis() -> None:
+    model = FakeModel([[_call("submit_diagnosis", {})]])
+    run, _ = _run(model)
+    assert run.diagnosis is None
+    assert len(model.requests) == 3
+
+
+def test_tool_calls_past_the_budget_are_refused() -> None:
+    calls = [_call("get_events", {}, str(index)) for index in range(4)]
+    model = FakeModel([calls, [_call("submit_diagnosis", VALID)]])
+    run, records = _run(model, max_tool_calls=2)
+    results = [r["result"] for r in records if r["type"] == "tool_result"]
+    assert (
+        results
+        == ["ok", "ok"] + ["error: tool budget used up, call submit_diagnosis"] * 2
+    )
+    assert run.tool_calls == 2
+
+
+def test_every_request_caps_output_tokens() -> None:
+    model = FakeModel([[_call("submit_diagnosis", VALID)]])
+    _run(model)
+    assert model.requests[0]["max_tokens"] == 4000
+
+
+def test_budget_warning_is_off_by_default() -> None:
+    model = FakeModel(
+        [
+            [_call("get_events", {})],
+            [_call("get_events", {})],
+            [_call("submit_diagnosis", VALID)],
+        ]
+    )
+    _, records = _run(model, max_tool_calls=5)
+    assert not [record for record in records if record["type"] == "budget_note"]

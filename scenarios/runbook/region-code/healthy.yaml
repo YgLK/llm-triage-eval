@@ -12,6 +12,10 @@ metadata:
   name: {app}
 spec:
   replicas: {replicas}
+  # Recreate, so no old pod keeps running with the value it read before the
+  # fault. Old pods that "pass" with the stale code contradict the evidence.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: {app}
