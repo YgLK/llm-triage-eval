@@ -41,6 +41,7 @@ class ModelConfig:
     api_key: str
     base_url: str
     max_tool_calls: int = 15
+    provider: str | None = None
 
 
 class InvalidScenarioError(Exception):
@@ -219,6 +220,7 @@ def _investigate(
         base_url=config.base_url,
         trace=trace,
         max_tool_calls=config.max_tool_calls,
+        provider=config.provider,
     )
     return {
         "diagnosis": run.diagnosis,
@@ -376,6 +378,59 @@ def _diagnosis_table(scored: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def _stability_table(valid: list[dict[str, Any]]) -> list[str]:
+    """Per scenario and arm: how many runs passed, and pass^k over seeds.
+
+    pass^k counts a seed only if every repeat of it passed, so it shows
+    whether a result can be relied on, not just how often it happens.
+    """
+    lines = [
+        "",
+        "## Stability by scenario",
+        "",
+        "`pass^k` is the share of seeds where every repeat passed.",
+        "",
+        "| Scenario | Arm | Fix runs | Fix pass^k | Diagnosis runs | Diagnosis pass^k |",
+        "|---|---|---|---|---|---|",
+    ]
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for result in valid:
+        grouped[result["scenario"], result["arm"]].append(result)
+    for (scenario, arm), group in sorted(grouped.items()):
+        by_seed: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for result in group:
+            by_seed[result["seed"]].append(result)
+        fixes = [r for r in group if "fix" in r]
+        scored = [r for r in group if "score" in r]
+        fix_runs = _rate(sum(r["fix"]["success"] for r in fixes), len(fixes))
+        fix_k = (
+            _rate(
+                sum(
+                    all(r["fix"]["success"] for r in runs) for runs in by_seed.values()
+                ),
+                len(by_seed),
+            )
+            if fixes
+            else "-"
+        )
+        diagnosis_runs = _rate(sum(r["score"]["correct"] for r in scored), len(scored))
+        diagnosis_k = (
+            _rate(
+                sum(
+                    all(r["score"]["correct"] for r in runs)
+                    for runs in by_seed.values()
+                ),
+                len(by_seed),
+            )
+            if scored
+            else "-"
+        )
+        lines.append(
+            f"| {scenario} | {arm} | {fix_runs} | {fix_k} | {diagnosis_runs} | {diagnosis_k} |"
+        )
+    return lines
+
+
 def _fix_label(result: dict[str, Any]) -> str:
     fix = result.get("fix")
     if fix is None:
@@ -391,7 +446,13 @@ def summarize(results: list[dict[str, Any]]) -> str:
     valid = [result for result in results if result["valid"]]
     invalid = [result for result in results if not result["valid"]]
     scored = [result for result in valid if "score" in result]
-    lines = ["# Triage run summary", "", *_fix_table(valid), *_diagnosis_table(scored)]
+    lines = [
+        "# Triage run summary",
+        "",
+        *_fix_table(valid),
+        *_diagnosis_table(scored),
+        *_stability_table(valid),
+    ]
 
     controls = [r for r in scored if r["tier"] == "healthy"]
     false_faults = sum(
@@ -500,6 +561,7 @@ def run(
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": _git_commit(),
         "model": config.model,
+        "provider": config.provider,
         "base_url": config.base_url,
         "temperature": 0,
         "max_tool_calls": config.max_tool_calls,
@@ -520,9 +582,30 @@ def run(
         for seed in seeds:
             for arm in arms:
                 for repeat in range(1, repeats + 1):
-                    result = run_one(
-                        directory, seed, arm, repeat, run_dir, config, keep_namespaces
-                    )
+                    try:
+                        result = run_one(
+                            directory,
+                            seed,
+                            arm,
+                            repeat,
+                            run_dir,
+                            config,
+                            keep_namespaces,
+                        )
+                    except Exception as exc:
+                        # One broken run must not lose a long evaluation.
+                        result = {
+                            "scenario": load_scenario(directory, seed).id,
+                            "tier": load_scenario(directory, seed).tier,
+                            "seed": seed,
+                            "arm": arm,
+                            "repeat": repeat,
+                            "valid": False,
+                            "invalid_reason": f"harness error: {type(exc).__name__}: {exc}"[
+                                :300
+                            ],
+                            "namespace": "",
+                        }
                     results.append(result)
                     print(
                         f"{result['scenario']} seed={seed} {arm} r{repeat}: "
@@ -531,7 +614,9 @@ def run(
                     with (run_dir / "results.jsonl").open("a", encoding="utf-8") as out:
                         out.write(json.dumps(result, ensure_ascii=False) + "\n")
     if not keep_namespaces:
-        cluster.wait_for_namespaces_gone([result["namespace"] for result in results])
+        cluster.wait_for_namespaces_gone(
+            [result["namespace"] for result in results if result["namespace"]]
+        )
     (run_dir / "summary.md").write_text(summarize(results), encoding="utf-8")
     return run_dir
 
@@ -551,12 +636,27 @@ def main() -> int:
     )
     parser.add_argument("--keep-namespaces", action="store_true")
     parser.add_argument(
+        "--provider",
+        help="Pin one OpenRouter upstream provider, with fallbacks off.",
+    )
+    parser.add_argument(
+        "--summarize",
+        type=Path,
+        help="Rebuild the summary of an existing run folder and exit.",
+    )
+    parser.add_argument(
         "--reference-fix",
         action="store_true",
         help="Skip the agent and apply each scenario's reference fix. No model calls.",
     )
     args = parser.parse_args()
 
+    if args.summarize:
+        lines = (args.summarize / "results.jsonl").read_text().splitlines()
+        summary = summarize([json.loads(line) for line in lines])
+        (args.summarize / "summary.md").write_text(summary, encoding="utf-8")
+        print(summary)
+        return 0
     directories = [
         directory
         for directory in discover(args.scenarios)
@@ -571,6 +671,7 @@ def main() -> int:
         model=runtime["chat_model"],
         api_key=secrets["SUPPORT_GRAPH_OPENROUTER_API_KEY"],
         base_url=runtime["openrouter_base_url"],
+        provider=args.provider,
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
     arms = tuple(args.arms.split(","))

@@ -99,6 +99,9 @@ SUBMIT_SCHEMA: dict[str, Any] = {
 
 
 MAX_INVALID_SUBMISSIONS = 2
+MODEL_ATTEMPTS = 3
+RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
+RETRY_DELAY_SECONDS = 3
 
 
 def submission_error(arguments: Any) -> str | None:
@@ -139,19 +142,29 @@ def _call_model(
 ) -> dict[str, Any] | None:
     """Send one chat request and trace it. Returns the message, or None on error."""
     started = time.monotonic()
-    response = http.post(
-        f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json=body,
-    )
+    response: httpx.Response | None = None
+    error = ""
+    for attempt in range(MODEL_ATTEMPTS):
+        try:
+            response = http.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json=body,
+            )
+        except httpx.HTTPError as exc:
+            response, error = None, type(exc).__name__
+        if response is not None and response.status_code not in RETRY_STATUSES:
+            break
+        if attempt + 1 < MODEL_ATTEMPTS:
+            time.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
     latency = round(time.monotonic() - started, 2)
-    if response.status_code != 200:
+    if response is None or response.status_code != 200:
         trace(
             {
                 "type": "model_error",
                 "step": step,
-                "status": response.status_code,
-                "body": response.text[:1000],
+                "status": response.status_code if response is not None else None,
+                "body": response.text[:1000] if response is not None else error,
             }
         )
         return None
@@ -174,6 +187,30 @@ def _call_model(
     return message
 
 
+def _request_body(
+    model: str,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    forced: bool,
+    provider: str | None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "tools": tools,
+        "temperature": 0,
+    }
+    if provider:
+        # Pin one upstream provider, so routing can't change between calls.
+        body["provider"] = {"order": [provider], "allow_fallbacks": False}
+    if forced:
+        body["tool_choice"] = {
+            "type": "function",
+            "function": {"name": "submit_diagnosis"},
+        }
+    return body
+
+
 def run_agent(
     *,
     report: str,
@@ -186,6 +223,7 @@ def run_agent(
     trace: Callable[[dict[str, Any]], None],
     max_tool_calls: int = 15,
     timeout_seconds: float = 120.0,
+    provider: str | None = None,
 ) -> AgentRun:
     """Investigate until the model submits a diagnosis or the budget runs out.
 
@@ -210,17 +248,7 @@ def run_agent(
     with httpx.Client(timeout=timeout_seconds) as http:
         # Extra turns after the budget is spent, to force and repair a submission.
         for step in range(max_tool_calls + 3 + MAX_INVALID_SUBMISSIONS):
-            body: dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "tools": tools,
-                "temperature": 0,
-            }
-            if forced:
-                body["tool_choice"] = {
-                    "type": "function",
-                    "function": {"name": "submit_diagnosis"},
-                }
+            body = _request_body(model, messages, tools, forced, provider)
             message = _call_model(http, base_url, api_key, body, step, trace)
             if message is None:
                 return AgentRun(None, tool_calls_used, exhausted)
