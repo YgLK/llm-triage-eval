@@ -170,3 +170,27 @@ def test_submission_must_carry_a_usable_answer() -> None:
         )
         is None
     )
+
+
+def _fix_run(seed: int, repeat: int, success: bool) -> dict[str, Any]:
+    result = _result("plain", True, "fault_found", seed=seed, repeat=repeat)
+    result["fix"] = {
+        "success": success,
+        "destructive": False,
+        "rejected": [],
+        "proposed": 1,
+        "reason": "fault still present",
+    }
+    return result
+
+
+def test_pass_k_counts_a_seed_only_if_every_repeat_passed() -> None:
+    results = [
+        _fix_run(1, 1, True),
+        _fix_run(1, 2, True),
+        _fix_run(2, 1, True),
+        _fix_run(2, 2, False),
+    ]
+    text = summarize(results)
+    # 3 of 4 runs passed, but only seed 1 passed on every repeat.
+    assert "| plain/x | cluster | 3/4 | 1/2 | 4/4 | 2/2 |" in text

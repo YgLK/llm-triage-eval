@@ -36,7 +36,7 @@ ALLOWED_KINDS = {
 }
 MAX_PATCHES = 5
 MAX_PATCH_CHARS = 4000
-ROLLOUT_TIMEOUT_SECONDS = 90
+ROLLOUT_TIMEOUT_SECONDS = 60
 PROBE_FIELDS = ("livenessProbe", "readinessProbe", "startupProbe")
 COMMAND_FIELDS = ("command", "args")
 
