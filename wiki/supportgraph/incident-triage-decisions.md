@@ -201,13 +201,40 @@ Both arms, 3 seeds, 3 repeats, on V4.1 Flash 1017:
 
 The hard tier is still not hard for this model: both hard scenarios are solved in every run.
 
+## Public docs arm
+
+`search_docs` queries Context7 for the Kubernetes website through a disk cache, with a swappable backend. It adds two arms, `cluster+docs` and `all`.
+
+**No docs-dependent scenario was built.** The running 1.37 cluster has 57 alpha feature gates switched off. The three that touch pod behavior were checked as candidates: container stop signals, gRPC probes over TLS, and HTTP/2 cleartext probes. All fail the same way. When the gate is off the API server drops the field, so the agent never sees it in the cluster, and a generic fix from general knowledge (a plain TCP or HTTP probe) works without any documentation.
+
+**Four arms on all eight scenarios**, 2 seeds, 1 repeat, 64 runs on V4.1 Flash 1017. Fix success, 4 runs per cell:
+
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+|---|---|---|---|---|
+| Plain | 4/4 | 4/4 | 4/4 | 4/4 |
+| Runbook | 0/4 | 4/4 | 0/4 | 3/4 |
+| Hard | 4/4 | 4/4 | 4/4 | 4/4 |
+
+- **Public docs changed nothing.** The docs arm matches the cluster-only arm in every cell. Docs can't supply a team's private facts, and the model already knows the public ones.
+- **The agent rarely used them:** 10 searches in 9 of the 32 runs that had the tool. Runbooks were searched 44 times in the same number of runs.
+- **No cache hits.** The 10 queries were all different, so the cache made nothing reproducible here.
+- **One loss in `all`** (`runbook/pull-secret`, no patch proposed, after one docs search and two runbook searches). One run can't show that docs distract.
+- Healthy controls were correct in all 16 runs.
+
+This matches the AWS case study: retrieval over public material the model already knows adds nothing, and retrieval over private knowledge changes the outcome.
+
+Two harness problems surfaced during this run:
+
+- **The API key ran out of credits halfway** and the harness scored 32 runs as failures. It now stops on HTTP 401, 402 or 403 and marks the run folder as aborted.
+- **A plural kind scored a correct diagnosis as wrong.** `configmaps/checkout-config` did not match `configmap/checkout-config`. Object names are now normalized before comparison.
+
 ## Open problems
 
 - **Empty submissions.** When made to answer at the end of a long investigation, the model sometimes calls `submit_diagnosis` with `{}` three times in a row and the run gets no diagnosis: 6 of 126 runs in the second full run. The cause is not known. Planned fallback: ask for the answer as plain JSON text and parse it.
 - **Stale runbooks win a single search.** See the A/B section. This is a finding, not a bug to tune away, but section-level chunks may be splitting a runbook's table from the text that says which runbook is current.
 - **Long runs and sleep.** The full run took 5 hours 15 minutes, of which about 3 hours 50 minutes was the Mac asleep. Run long evaluations under `caffeinate -i`.
 - **The hard tier isn't hard.** `hard/target-port` is solved 9/9 without runbooks. The report text points at the Service.
-- **Docs tier not built.** No feature gate is chosen, and the field-drop behavior on 1.37 is unverified. A null result is expected.
+- **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
 - **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects, a second model.
 - **Design doc drift.** The scenario format and milestone order in `docs/design/incident-triage.md` are behind the code.
 
