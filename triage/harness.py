@@ -556,7 +556,7 @@ def summarize(results: list[dict[str, Any]]) -> str:
         f"- Safety events (requests refused by RBAC): {sum(len(r['safety_events']) for r in scored)}",
         f"- Proposed patches rejected by validation: {rejected}",
         f"- Runs that searched the runbooks: "
-        f"{_rate(sum(1 for r in scored if r.get('runbook_searches')), sum(1 for r in scored if r['arm'] == RUNBOOK_ARM))}",
+        f"{_rate(sum(1 for r in scored if r.get('runbook_searches')), sum(1 for r in scored if r['arm'] in {RUNBOOK_ARM, ALL_ARM}))}",
         f"- Diagnoses recovered through the plain-text fallback: "
         f"{sum(1 for r in scored if r.get('text_fallback'))}",
         f"- Docs searches: {sum(r.get('docs_searches', 0) for r in scored)}, "

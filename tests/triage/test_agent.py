@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from triage.agent import FINAL_PROMPT, ModelAccessError, run_agent
+from triage.agent import FINAL_PROMPT, ModelAccessError, run_agent, submission_error
 
 VALID = {"status": "no_fault", "evidence": []}
 
@@ -173,3 +173,16 @@ def test_out_of_credits_stops_the_run_instead_of_scoring_a_failure() -> None:
             trace=lambda _record: None,
             transport=httpx.MockTransport(refuse),
         )
+
+
+def test_a_nested_object_in_a_field_is_an_invalid_submission_not_a_crash() -> None:
+    # Seen in the M7 run: the model put the whole answer inside `status`.
+    nested = {"status": {"status": "fault_found", "category": "image_pull"}}
+    assert submission_error(nested) is not None
+    assert submission_error(
+        {"status": "fault_found", "category": {"x": 1}, "object": "a/b"}
+    )
+    assert (
+        submission_error({"status": "fault_found", "category": ["image_pull"]})
+        is not None
+    )
