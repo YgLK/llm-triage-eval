@@ -252,7 +252,16 @@ Fix success:
 
 The first reading of the table was "docs hurt". Reading the patches showed otherwise: the same two-patch shape appears in the `cluster` arm, which has no docs tool, in 2 of 3 runs. The lesson is to read the failed runs before naming a cause for a difference between arms.
 
-The allowed-kinds list was left as it is. Widening it after seeing the results and rescoring would be tuning the scorer to the outcome, and applying the rejected patches needs a cluster run from a different commit. It is reported as a limit.
+**The claim was then measured with a replay.** "Those fixes would have passed" was an inference from reading patches. `triage/replay.py` recreates each incident from its seed, applies the saved patches with ServiceAccount allowed, and runs the scenario's checks, with no model call. Seven rejected fixes qualified:
+
+- The 3 from `all`, which used the secret name from the runbook: 3 of 3 succeed.
+- The 4 from `cluster` and `cluster+docs`, which used a guessed name: 0 of 4 succeed.
+
+The four failures matter as much as the three successes. They show the wider rule doesn't hand out passes, so the three successes are earned by the correct value.
+
+Both numbers are reported: 14/17 as scored and 17/17 replayed. The allowed-kinds list for evaluation runs was left as it is, and the prediction is still scored on the original results. Widening a scoring rule after seeing the outcome and quietly replacing the number would be tuning the scorer. Showing the second number next to the first, with the method, is not.
+
+Why a replay is valid here: the fix is saved in the results, the scenario is deterministic for a seed, and applying a patch involves no model. Only the namespace name differs, and patches don't contain it.
 
 **Two more failures are model typos:** `spac` for `spec`, and an extra closing brace. The first one also showed that the validator accepts a patch with an unknown top-level field, because a merge patch with an unknown field passes a server-side dry-run.
 
@@ -263,7 +272,7 @@ The allowed-kinds list was left as it is. Widening it after seeing the results a
 ## Open problems
 
 - **The agent never abstains.** Without the needed fact it guesses a value, in every run. This is the main weakness M7 shows.
-- **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. See the M7 section.
+- **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. Measured by replay in the M7 section; the evaluation rule itself is unchanged.
 - **A misspelled field passes validation** and is applied as a change to nothing.
 - **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
 - **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.

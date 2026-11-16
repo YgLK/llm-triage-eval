@@ -10,7 +10,7 @@ The question it answers: **what does each knowledge source add?** The agent can 
 
 The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) |
 |---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 17/18 |
 | Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
@@ -21,7 +21,7 @@ The final run has 263 agent runs on one model, across eight scenarios, four arms
 - **Without the fact, the agent guesses.** It never said it didn't know. It proposed plausible secret names and old region codes, and once tried to rewrite the check that was failing.
 - **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
 - **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
-- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected.
+- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, all three succeed, and the cell is 17/17.
 
 Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
 

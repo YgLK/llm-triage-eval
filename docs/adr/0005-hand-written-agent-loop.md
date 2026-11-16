@@ -1,15 +1,15 @@
 # 0005: Write the agent loop by hand instead of using LangGraph
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-16
 
 ## Context
 
 The earlier project ran a LangGraph pipeline: route the question, retrieve, grade the evidence, answer or abstain. The triage agent needs a different shape. It calls tools in a loop until it submits a diagnosis or runs out of budget.
 
-The decision to write that loop by hand was made before the build started, and its original reasons were not written down at the time. This record states what the build showed the choice to be worth. **The original motivation is the author's to add or correct before this record is accepted.**
+The decision to write that loop by hand was made before the build started. The reason: in an evaluation, the agent's exact behavior is the subject of the study. Every message and every decision should be in code that can be read and changed, with no framework defaults in between.
 
-The loop is the thing under evaluation. Every result in the study depends on exactly what the model was sent, what it returned, and how the loop reacted. Several findings came from changing that behavior in small ways:
+This record was written after the build, so it can also state what the choice turned out to be worth. Every result in the study depends on exactly what the model was sent, what it returned, and how the loop reacted. Several findings came from changing that behavior in small ways:
 
 - Forcing the model to answer when the budget ran out produced empty answers.
 - Warning the model that three tool calls were left lowered accuracy: in an A/B, one healthy control fell from 8/9 to 4/9.

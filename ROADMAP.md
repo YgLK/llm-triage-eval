@@ -46,7 +46,7 @@ Each of these is a new experiment with its own predictions, not a continuation o
 | Harder scenarios | Both hard scenarios are solved every time. A harder one needs the misleading signal on the faulty service itself, or a cause two hops from the symptom. |
 | Abstention when the fact is missing | Without the runbook the agent guessed a value in all 12 runs and never answered `unknown`. Healthy controls are not the problem: M7 had no false alarms in 72 runs. |
 | Harder distractors | The earlier model sometimes followed a stale runbook. This one never did in 18 runs, so the distractors no longer separate anything. |
-| Let the harness patch a ServiceAccount | Three correct fixes in M7 were rejected because they also patched the ServiceAccount, where the fault was injected. Needs its own safety rules first. |
+| Let the harness patch a ServiceAccount | Three correct fixes in M7 were rejected because they also patched the ServiceAccount, where the fault was injected. A replay showed they work. Allowing the kind in an evaluation needs its own safety rules first. |
 | Running scenarios in parallel | A full run takes hours because runs are serial. Namespaces are already independent. |
 | A k8sgpt baseline | A comparison with an existing tool, beyond the rules baseline. |
 | Multi-fault scenarios and a prompt-injection fault | Closer to real incidents, and a test of the read-only boundary under attack. |
