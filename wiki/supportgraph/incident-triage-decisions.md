@@ -16,7 +16,7 @@ The project in one sentence: a harness injects a known fault into a local kind c
 | The old project answered documentation questions, and retrieval didn't improve accuracy because the model already knew the material. | Redesign as an incident triage agent. | A live cluster and private runbooks are sources no model knows in advance, so they can change the outcome. |
 | Tools like k8sgpt and HolmesGPT already diagnose clusters with an LLM. | Position the project as an evaluation-first study. | The contribution is the harness and the measurement of what each knowledge source adds, not a better triage tool. |
 | Keep the old RAG project, start a new repository, or overwrite? | Overwrite in the same repository, with the old state tagged `v0-rag-qa`. | The old project's null result is the motivation for the new one. Two live codepaths in one tree would confuse a reader. |
-| LangGraph or a hand-written loop? | Hand-written loop in `triage/agent.py`. | Decided before the build. The reasons are not recorded in an ADR yet. |
+| LangGraph or a hand-written loop? | Hand-written loop in `triage/agent.py`. | The loop's exact behavior is what the study measures, and several findings came from changing it in small ways. ADR 0005 records this; the original motivation is still the author's to add. |
 | AIOpsLab already injects Kubernetes faults. Reuse it? | Reuse fault ideas, not code. | Its problems are Python classes bound to large demo apps deployed with Helm. They don't fit one-namespace templates on a laptop. |
 
 ## Evaluation design

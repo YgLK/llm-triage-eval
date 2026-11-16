@@ -8,5 +8,6 @@ Each record captures one decision: its context, the decision, its consequences a
 | [0002](0002-kind-namespace-per-scenario.md) | Run one kind cluster with one namespace per scenario | Proposed |
 | [0003](0003-read-only-rbac-instead-of-sandboxes.md) | Enforce agent safety with read-only RBAC instead of sandboxes | Proposed |
 | [0004](0004-injected-faults-as-answer-keys.md) | Use injected faults as answer keys | Proposed |
+| [0005](0005-hand-written-agent-loop.md) | Write the agent loop by hand instead of using LangGraph | Proposed |
 
 The system design is in [docs/design/incident-triage.md](../design/incident-triage.md).
