@@ -62,7 +62,7 @@ Successful fixes by tier and arm. A cell has 18 runs, except the runbook tier wi
 
 The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 17/17. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
 |---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 17/18 |
 | Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
@@ -70,7 +70,7 @@ The `all` cell on the runbook tier is the one number here that depends on a limi
 
 ### Diagnosis accuracy
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) | `rules` |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) | `rules` |
 |---|---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 18/18 | 6/6 |
 | Runbook | 6/6 | 18/18 | 6/6 | 16/17 | 6/6 |
