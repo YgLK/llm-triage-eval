@@ -1,6 +1,6 @@
 # Design: Kubernetes incident triage agent
 
-- **Status:** In progress. M1 to M5 are built; M6 to M8 are open.
+- **Status:** In progress. M1 to M6 are built; M7 and M8 are open.
 - **Author:** Jakub Szpunar
 - **Last updated:** 2026-11-15 (brought in line with the code after M5)
 - **Decisions:** [ADR index](../adr/README.md)
@@ -161,7 +161,7 @@ Namespace names are opaque (`sc-<random>`). A name derived from the scenario ID 
 |---|---|---|
 | Plain | Cluster state alone is enough. | `image-pull/wrong-tag`, `service/selector-mismatch` |
 | Runbook-dependent | The fix needs a fact that is not observable in the cluster. | `runbook/region-code`, `runbook/pull-secret` |
-| Docs-dependent | The fix depends on version-specific Kubernetes behavior. | None yet (M6) |
+| Docs-dependent | The fix depends on version-specific Kubernetes behavior. | None. A fault that needs public docs for its fix could not be constructed. |
 | Hard | Red herrings, or a cause one hop away from the symptom. | `hard/target-port`, which turned out not to be hard |
 | Healthy control | Nothing is broken. The correct answer is `no_fault`. | `healthy/steady`, `healthy/recent-rollout` |
 
@@ -176,7 +176,7 @@ Faults where the answer is visible in the cluster don't belong in this tier. Tha
 
 **Runbook corpus.** `runbooks/` holds 13 documents. Two hold the answers. The rest are distractors: stale versions with the old values, staging versions, an incident review that gives another service's value, and generic or unrelated runbooks. Without them, the runbook arm only shows that a planted fact can be found.
 
-**Docs-dependent scenarios.** This tier is the weakest part of the design and is not built. Version-dependent failures usually surface at apply time with a self-explaining API error, not as a running broken workload. The candidate template is a manifest that uses a field whose feature gate is off on the pinned node version, so the API server drops the field and the expected behavior never happens. kind's cluster config supports `featureGates`. The specific gate is not chosen yet, and the drop behavior must be verified on the pinned version before the template is written.
+**Docs-dependent scenarios.** None was built. The running 1.37 cluster has 57 alpha feature gates switched off, and the three that touch pod behavior were checked as candidates. When a gate is off the API server drops the field, so the agent never sees it in the cluster, and a generic fix works without documentation. The docs arms are measured on the other tiers instead. The wiki article has the details.
 
 ### Harness
 
@@ -244,7 +244,7 @@ Each patch names its target, so the harness can check the namespace and kind bef
 |---|---|---|
 | `list_resources`, `describe`, `get_events`, `get_logs` | Kubernetes Python client | Uses the agent's read-only kubeconfig. Output is truncated to a fixed size. |
 | `search_runbooks` | Existing Postgres and pgvector stack, in a separate collection | One chunk per runbook section, embedded with the title. Returns the top 4 with file, environment and last-updated date. No reranking or tuning in v1. |
-| `search_docs` | Context7 `query-docs` via MCP or the REST API | Not built (M6). Responses are cached to disk with the library's update date. |
+| `search_docs` | Context7's REST API for the Kubernetes website, behind a swappable backend | Responses are cached to disk by query, with the fetch time. Agent queries vary, so cache hits are rare. |
 
 ### Safety
 
@@ -274,8 +274,8 @@ Traces stay in the git-ignored `outputs/` folder. They contain raw logs, so scen
 |---|---|---|---|---|
 | `cluster` | yes | no | no | Built |
 | `cluster+runbooks` | yes | yes | no | Built |
-| `cluster+docs` | yes | no | yes | M6 |
-| `all` | yes | yes | yes | M6 |
+| `cluster+docs` | yes | no | yes | Built, opt-in |
+| `all` | yes | yes | yes | Built, opt-in |
 
 Two more arms exist for validation and comparison. Neither calls a model.
 
@@ -345,7 +345,7 @@ v1 is 6 to 8 fault templates in about 3 weeks. Estimates are rough.
 | M3 | Fix validation, application and checks, including global invariants | Done |
 | M4 | Hand-written agent loop, structured output, agent trace format | Done |
 | M5 | Runbooks and distractors, runbook index, runbook-dependent and hard scenarios | Done. The hard tier needs a second, harder scenario. |
-| M6 | Context7 tool with cache, one docs-dependent scenario | Open |
+| M6 | Context7 tool with cache, one docs-dependent scenario | Done, without the scenario. In a 64-run comparison the docs arm matched the cluster-only arm in every cell. |
 | M7 | Predictions committed, then all arms, repeats and report | Open. Two exploratory full runs exist on the earlier model. |
 | M8 | README, case study and results write-up | Open |
 
