@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/dev_tools/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-15 (second run and A/B added)
+> Updated: 2026-11-16 (final M7 run added)
 
 ## Overview
 
@@ -228,16 +228,49 @@ Two harness problems surfaced during this run:
 - **The API key ran out of credits halfway** and the harness scored 32 runs as failures. It now stops on HTTP 401, 402 or 403 and marks the run folder as aborted.
 - **A plural kind scored a correct diagnosis as wrong.** `configmaps/checkout-config` did not match `configmap/checkout-config`. Object names are now normalized before comparison.
 
+## Final run (M7)
+
+The last full run for version 1: 263 scored agent runs on V4.1 Flash 1017, seeds 11, 12 and 13, three repeats, four arms, plus the rules baseline. Predictions were committed first, and the run executed from a git worktree pinned to that commit, so work in the main checkout could go on without changing what was evaluated.
+
+Fix success:
+
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+|---|---|---|---|---|
+| Plain | 18/18 | 18/18 | 18/18 | 17/18 |
+| Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
+| Hard | 18/18 | 18/18 | 18/18 | 17/18 |
+
+20 of 23 predictions held.
+
+- **The main result held at scale.** Runbooks take the runbook tier from 0/12 to 18/18. Docs alone change nothing in any tier. Diagnosis is flat across arms, with one miss in 191 fault diagnoses.
+- **The stale runbook never won.** Predicted 1 to 4 of 9 runs on `runbook/pull-secret`; observed 0. That finding came from the earlier model and did not carry over. A result seen on one model is a result about that model.
+- **Healthy controls were perfect:** 72/72, where the earlier model raised false alarms. 67 of the 72 runs used all 15 tool calls first. A clean bill of health costs the full budget.
+- **Without the fact the agent guesses.** None of the 12 runs without runbooks answered `unknown`.
+- **Empty submissions are gone.** No run ended without a diagnosis, and the plain-text fallback never fired.
+
+**Why `all` lost to `cluster+runbooks`: a harness rule, not the docs.** Three of its failures are on `runbook/pull-secret`. In each, the agent proposed the correct secret on the Deployment and also on the ServiceAccount. The harness can't patch a ServiceAccount, and one rejected patch rejects the whole fix. The ServiceAccount is where the fault was injected, so the agent's fix was more complete than the reference fix and was scored as a failure.
+
+The first reading of the table was "docs hurt". Reading the patches showed otherwise: the same two-patch shape appears in the `cluster` arm, which has no docs tool, in 2 of 3 runs. The lesson is to read the failed runs before naming a cause for a difference between arms.
+
+The allowed-kinds list was left as it is. Widening it after seeing the results and rescoring would be tuning the scorer to the outcome, and applying the rejected patches needs a cluster run from a different commit. It is reported as a limit.
+
+**Two more failures are model typos:** `spac` for `spec`, and an extra closing brace. The first one also showed that the validator accepts a patch with an unknown top-level field, because a merge patch with an unknown field passes a server-side dry-run.
+
+**One invalid run.** The model nested an object inside the `status` field of its submission, and the validator did a set lookup on it and raised. The harness recorded the run as invalid and went on, which is what the invalid-run path is for. The validator now checks the type first. The run was not repeated.
+
+**Cost and time:** $0.45, 3,382 tool calls, 3 hours 7 minutes run serially. The slowest runs are the failed fixes, because each waits out the rollout timeout. That is why the runbook tier without runbooks got 1 repeat.
+
 ## Open problems
 
-- **Empty submissions.** When made to answer at the end of a long investigation, the model sometimes calls `submit_diagnosis` with `{}` three times in a row and the run gets no diagnosis: 6 of 126 runs in the second full run. The cause is not known. Planned fallback: ask for the answer as plain JSON text and parse it.
-- **Stale runbooks win a single search.** See the A/B section. This is a finding, not a bug to tune away, but section-level chunks may be splitting a runbook's table from the text that says which runbook is current.
-- **Long runs and sleep.** The full run took 5 hours 15 minutes, of which about 3 hours 50 minutes was the Mac asleep. Run long evaluations under `caffeinate -i`.
-- **The hard tier isn't hard.** `hard/target-port` is solved 9/9 without runbooks. The report text points at the Service.
+- **The agent never abstains.** Without the needed fact it guesses a value, in every run. This is the main weakness M7 shows.
+- **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. See the M7 section.
+- **A misspelled field passes validation** and is applied as a change to nothing.
+- **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
 - **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
 - **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects, a second model.
-- **Design doc drift.** The scenario format and milestone order in `docs/design/incident-triage.md` are behind the code.
+
+Solved since the earlier runs: empty submissions (validation, repair and the plain-text fallback), the Mac sleeping during a run (`caffeinate -i`), and design doc drift.
 
 ## Limits
 
-One model, one provider, one full run. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on one to two templates each.
+One model, one provider, one final run. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on one to two templates each.
