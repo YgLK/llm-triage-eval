@@ -130,10 +130,17 @@ def submission_error(arguments: Any) -> str | None:
     if not isinstance(arguments, dict):
         return "arguments must be a JSON object"
     status = arguments.get("status")
-    if status not in {"fault_found", "no_fault", "unknown"}:
+    # A model can nest an object here, and an unhashable value would raise in a
+    # set lookup. A wrong type is an invalid answer the model can repair.
+    if not isinstance(status, str) or status not in {
+        "fault_found",
+        "no_fault",
+        "unknown",
+    }:
         return "status is required and must be fault_found, no_fault or unknown"
     if status == "fault_found":
-        if arguments.get("category") not in CATEGORIES:
+        category = arguments.get("category")
+        if not isinstance(category, str) or category not in CATEGORIES:
             return f"category is required and must be one of {', '.join(CATEGORIES)}"
         if not str(arguments.get("object") or "").strip():
             return "object is required as kind/name"
