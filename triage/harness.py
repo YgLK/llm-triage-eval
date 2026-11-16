@@ -59,8 +59,36 @@ class ModelConfig:
     budget_warning_at: int = 0
 
 
+KIND_ALIASES = {
+    "deployments": "deployment",
+    "deploy": "deployment",
+    "services": "service",
+    "svc": "service",
+    "configmaps": "configmap",
+    "cm": "configmap",
+    "pods": "pod",
+    "replicasets": "replicaset",
+    "rs": "replicaset",
+    "statefulsets": "statefulset",
+    "daemonsets": "daemonset",
+    "persistentvolumeclaims": "persistentvolumeclaim",
+    "pvc": "persistentvolumeclaim",
+    "serviceaccounts": "serviceaccount",
+}
+
+
 class InvalidScenarioError(Exception):
     """The scenario didn't reach its intended state, so the run can't be scored."""
+
+
+def normalize_object(target: str) -> str:
+    """Reduce `kind/name` to one spelling, so `configmaps/x` equals `configmap/x`.
+
+    The answer is the same object either way. Without this, a plural or
+    abbreviated kind scored a correct diagnosis as wrong.
+    """
+    kind, separator, name = target.strip().lower().partition("/")
+    return f"{KIND_ALIASES.get(kind, kind)}{separator}{name}"
 
 
 def score_diagnosis(
@@ -71,11 +99,12 @@ def score_diagnosis(
     status = (diagnosis or {}).get("status")
     result: dict[str, bool] = {"status": bool(status == expected.status)}
     if expected.status == "fault_found":
-        accepted = {obj.lower() for obj in expected.objects}
+        accepted = {normalize_object(obj) for obj in expected.objects}
         result["category"] = bool(
             (diagnosis or {}).get("category") == expected.category
         )
-        result["object"] = str((diagnosis or {}).get("object", "")).lower() in accepted
+        named = normalize_object(str((diagnosis or {}).get("object", "")))
+        result["object"] = named in accepted
     result["correct"] = all(result.values())
     return result
 

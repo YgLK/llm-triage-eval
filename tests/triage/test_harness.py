@@ -194,3 +194,14 @@ def test_pass_k_counts_a_seed_only_if_every_repeat_passed() -> None:
     text = summarize(results)
     # 3 of 4 runs passed, but only seed 1 passed on every repeat.
     assert "| plain/x | cluster | 3/4 | 1/2 | 4/4 | 2/2 |" in text
+
+
+def test_object_kind_spelling_does_not_change_the_score() -> None:
+    app = FAULT.params["app"]
+    for spelling in (f"deployment/{app}", f"deployments/{app}", f"Deploy/{app}"):
+        assert score_diagnosis({**_correct_diagnosis(), "object": spelling}, FAULT)[
+            "correct"
+        ]
+    assert not score_diagnosis(
+        {**_correct_diagnosis(), "object": f"service/{app}"}, FAULT
+    )["correct"]
