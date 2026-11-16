@@ -40,3 +40,6 @@ raw/kubernetes/
 
 # Retired local notes kept for reference
 /.archive/
+
+# Personal notes, such as interview preparation
+/notes/
