@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any
 
 from support_graph.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
-from triage.agent import run_agent
+from triage.agent import ModelAccessError, run_agent
+from triage.docs import DOCS_SCHEMA, default_search
 from triage.fix import verify_fix
 from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
@@ -31,7 +32,12 @@ if TYPE_CHECKING:
 
 OUTPUT_ROOT = Path("outputs/dev_tools/triage/runs")
 RUNBOOK_ARM = "cluster+runbooks"
+DOCS_ARM = "cluster+docs"
+ALL_ARM = "all"
+# The default arms. The two docs arms call Context7, which has a monthly call
+# limit, so they run only when asked for.
 ARMS = ("cluster", RUNBOOK_ARM)
+ALL_ARMS = ("cluster", RUNBOOK_ARM, DOCS_ARM, ALL_ARM)
 # The agent's model is a dated snapshot pinned to one provider, so results can
 # be cited against fixed weights and routing can't change between calls.
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
@@ -208,16 +214,22 @@ def _investigate(
     """Run the agent with the arm's tools and score its diagnosis."""
     tools = ClusterTools(access)
     tool_schemas = list(TOOL_SCHEMAS)
-    runbooks = RunbookSearch() if arm == RUNBOOK_ARM else None
+    runbooks = RunbookSearch() if arm in {RUNBOOK_ARM, ALL_ARM} else None
+    docs = default_search() if arm in {DOCS_ARM, ALL_ARM} else None
     if runbooks is not None:
         tool_schemas.append(SEARCH_SCHEMA)
+    if docs is not None:
+        tool_schemas.append(DOCS_SCHEMA)
     runbook_searches = 0
 
     def call_tool(name: str, arguments: dict[str, Any]) -> str:
         nonlocal runbook_searches
+        query = str(arguments.get("query", ""))
         if name == "search_runbooks" and runbooks is not None:
             runbook_searches += 1
-            return truncate(runbooks.search(str(arguments.get("query", ""))))
+            return truncate(runbooks.search(query))
+        if name == "search_docs" and docs is not None:
+            return truncate(docs.search(query))
         return tools.call(name, arguments)
 
     started = time.monotonic()
@@ -242,6 +254,8 @@ def _investigate(
         "budget_exhausted": run.budget_exhausted,
         "text_fallback": run.text_fallback,
         "runbook_searches": runbook_searches,
+        "docs_searches": docs.calls if docs is not None else 0,
+        "docs_cache_hits": docs.cache_hits if docs is not None else 0,
         "safety_events": tools.safety_events,
         "wall_seconds": round(time.monotonic() - started, 1),
         **_usage(records),
@@ -258,6 +272,8 @@ def _rules_result(namespace: str, scenario: Scenario) -> dict[str, Any]:
         "evidence": {"quotes": 0, "verbatim": 0},
         "tool_calls": 0,
         "runbook_searches": 0,
+        "docs_searches": 0,
+        "docs_cache_hits": 0,
         "budget_exhausted": False,
         "text_fallback": False,
         "safety_events": [],
@@ -514,6 +530,8 @@ def summarize(results: list[dict[str, Any]]) -> str:
         f"{_rate(sum(1 for r in scored if r.get('runbook_searches')), sum(1 for r in scored if r['arm'] == RUNBOOK_ARM))}",
         f"- Diagnoses recovered through the plain-text fallback: "
         f"{sum(1 for r in scored if r.get('text_fallback'))}",
+        f"- Docs searches: {sum(r.get('docs_searches', 0) for r in scored)}, "
+        f"{sum(r.get('docs_cache_hits', 0) for r in scored)} served from the cache",
         f"- Tool calls: {sum(r['tool_calls'] for r in scored)}",
         f"- Tokens: {sum(r['input_tokens'] for r in scored)} in, "
         f"{sum(r['output_tokens'] for r in scored)} out",
@@ -634,6 +652,14 @@ def run(
                             config,
                             keep_namespaces,
                         )
+                    except ModelAccessError as exc:
+                        # Scoring the remaining runs as failures would be wrong.
+                        (run_dir / "ABORTED").write_text(f"{exc}\n")
+                        (run_dir / "summary.md").write_text(
+                            summarize(results), encoding="utf-8"
+                        )
+                        print(f"aborting after {len(results)} runs: {exc}")
+                        raise
                     except Exception as exc:
                         # One broken run must not lose a long evaluation.
                         result = {
@@ -674,7 +700,7 @@ def main() -> int:
     parser.add_argument(
         "--arms",
         default=",".join(ARMS),
-        help=f"Comma-separated arms. Available: {', '.join((*ARMS, RULES_ARM))}.",
+        help=f"Comma-separated arms. Available: {', '.join((*ALL_ARMS, RULES_ARM))}.",
     )
     parser.add_argument("--keep-namespaces", action="store_true")
     parser.add_argument(
@@ -730,7 +756,7 @@ def main() -> int:
     )
     seeds = [int(seed) for seed in args.seeds.split(",")]
     arms = tuple(args.arms.split(","))
-    if unknown := set(arms) - {*ARMS, RULES_ARM}:
+    if unknown := set(arms) - {*ALL_ARMS, RULES_ARM}:
         print(f"unknown arms: {', '.join(sorted(unknown))}")
         return 2
     if args.reference_fix:

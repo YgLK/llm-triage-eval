@@ -20,6 +20,7 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Incident triage harness (scenario templates, checks, cluster lifecycle, run report) | `triage/harness.py`, `triage/scenario.py`, `triage/checks.py`, `triage/cluster.py`, `scenarios/` | `tests/triage/test_scenario.py`, `tests/triage/test_checks.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | Incident triage fix verification (patch validation, apply, global invariants) | `triage/fix.py` | `tests/triage/test_fix.py` | `uv run pytest tests/triage/test_fix.py -q` |
 | Incident triage runbook index (chunking, pgvector collection, `search_runbooks` tool) | `triage/runbooks.py`, `runbooks/` | `tests/triage/test_runbooks.py` | `uv run pytest tests/triage/test_runbooks.py -q` |
+| Incident triage public docs search (Context7 backend, disk cache, `search_docs` tool) | `triage/docs.py` | `tests/triage/test_docs.py` | `uv run pytest tests/triage/test_docs.py -q` |
 | Incident triage rules baseline (diagnosis without a model) | `triage/rules.py` | `tests/triage/test_rules.py` | `uv run pytest tests/triage/test_rules.py -q` |
 | Incident triage agent (hand-written loop, read-only cluster tools) | `triage/agent.py`, `triage/tools.py` | `tests/triage/test_agent.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py`, `dev_tools/aws_followup.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py`, `tests/dev_tools/test_aws_followup.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/dev_tools/test_aws_followup.py tests/test_repo_map.py -q` |
@@ -74,6 +75,7 @@ handlers live in `support_graph/cli/handlers.py`.
 ## Standalone developer commands
 
 - `python -m triage.runbooks index` -> rebuild the runbook collection in pgvector from `runbooks/`; needs Postgres and the embedding provider; `python -m triage.runbooks search` runs one query against it
+- `python -m triage.docs` -> run one public-docs query through Context7 and the disk cache; needs `CONTEXT7_API_KEY` in the secrets file
 - `python -m triage.harness` -> run scenario templates against the local kind cluster (`--seeds`, `--repeats`, `--only`, `--arms`, `--model`, `--provider`), score each diagnosis, apply and verify each proposed fix, and write a run folder with the manifest, results, traces and a Markdown summary; needs Docker, kind and kubectl; `--reference-fix` skips the agent and applies each scenario's own reference fix, with no model calls
 - `python -m dev_tools.aws_pilot run` -> compare no-retrieval, keyword-text and manually selected AWS slide answers; separate paired source-image development experiment
 - `python -m dev_tools.aws_pilot score` -> score a completed AWS pilot run against its course key; preserve versioned citation prompt contracts for historical runs

@@ -6,8 +6,9 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 
-from triage.agent import FINAL_PROMPT, run_agent
+from triage.agent import FINAL_PROMPT, ModelAccessError, run_agent
 
 VALID = {"status": "no_fault", "evidence": []}
 
@@ -154,3 +155,21 @@ def test_budget_warning_is_off_by_default() -> None:
     )
     _, records = _run(model, max_tool_calls=5)
     assert not [record for record in records if record["type"] == "budget_note"]
+
+
+def test_out_of_credits_stops_the_run_instead_of_scoring_a_failure() -> None:
+    def refuse(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"error": {"message": "more credits needed"}})
+
+    with pytest.raises(ModelAccessError, match="HTTP 402"):
+        run_agent(
+            report="something is wrong",
+            namespace="sc-test",
+            tool_schemas=[],
+            call_tool=lambda _name, _arguments: "ok",
+            model="fake",
+            api_key="unused",
+            base_url="http://model.test",
+            trace=lambda _record: None,
+            transport=httpx.MockTransport(refuse),
+        )

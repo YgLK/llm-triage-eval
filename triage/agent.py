@@ -56,7 +56,7 @@ SUBMIT_SCHEMA: dict[str, Any] = {
                         "properties": {
                             "source": {
                                 "type": "string",
-                                "enum": ["cluster", "runbook"],
+                                "enum": ["cluster", "runbook", "docs"],
                             },
                             "ref": {"type": "string"},
                             "quote": {
@@ -140,6 +140,17 @@ def submission_error(arguments: Any) -> str | None:
     return None
 
 
+class ModelAccessError(RuntimeError):
+    """The model provider refused the request for an account reason.
+
+    Out of credits, a bad key or a forbidden model. Retrying or moving on to
+    the next run can't help, so the evaluation should stop.
+    """
+
+
+ACCESS_ERROR_STATUSES = {401, 402, 403}
+
+
 @dataclass(frozen=True)
 class AgentRun:
     """What one investigation produced."""
@@ -178,6 +189,12 @@ def _call_model(
         if attempt + 1 < MODEL_ATTEMPTS:
             time.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
     latency = round(time.monotonic() - started, 2)
+    if response is not None and response.status_code in ACCESS_ERROR_STATUSES:
+        trace({"type": "model_error", "step": step, "status": response.status_code})
+        raise ModelAccessError(
+            f"the model provider returned HTTP {response.status_code}; "
+            "check the account's credits and API key"
+        )
     if response is None or response.status_code != 200:
         trace(
             {
