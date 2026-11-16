@@ -1,6 +1,6 @@
 # 0001: Use Context7 for public Kubernetes docs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-11
 
 ## Context

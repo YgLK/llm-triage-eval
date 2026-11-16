@@ -1,6 +1,6 @@
 # 0003: Enforce agent safety with read-only RBAC
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-11
 
 ## Context

@@ -1,6 +1,6 @@
 # 0004: Use injected faults as answer keys
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-11
 
 ## Context

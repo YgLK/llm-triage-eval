@@ -286,13 +286,7 @@ Two more arms exist for validation and comparison. Neither calls a model.
 
 ### Predictions
 
-Predictions are written and committed before the full run in M7, as one expected fix-success value per tier and arm. The report shows them next to the results. They are in [m7-predictions.md](m7-predictions.md), with the run's settings and what would change the conclusion.
-
-Draft hypotheses, to be confirmed or replaced before M7. Two exploratory runs on the earlier model have already been seen, so these are no longer blind:
-
-- Diagnosis accuracy is the same in all four arms, because the category is readable from pod status.
-- Runbooks raise fix success only in the runbook-dependent tier.
-- Docs add nothing to fix success, and may lower it when Context7 returns outdated release posts.
+Predictions were written and committed before the full run in M7, as one expected fix-success value per tier and arm, with ranges. They are in [m7-predictions.md](m7-predictions.md), with the run's settings and what would change the conclusion. They were not blind, because exploratory runs had been seen. The [case study](../TRIAGE_CASE_STUDY.md#predictions) shows each missed prediction next to its outcome: 20 of 23 held.
 
 ### Metrics
 

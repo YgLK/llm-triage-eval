@@ -30,6 +30,8 @@ A harness injects one known fault into a namespace of a local kind cluster. The 
 | `cluster+docs` | yes | no | yes |
 | `all` | yes | yes | yes |
 
+`all` is the arm with every source switched on: cluster tools, runbook search and docs search.
+
 A fifth arm, `rules`, diagnoses with fixed rules and no model. It shows which diagnoses need an LLM at all.
 
 **Runbooks.** Thirteen documents. Two hold the facts the runbook scenarios need. The rest are distractors: stale versions with old values, staging versions, an incident review that gives another service's value, and unrelated runbooks. Without distractors, the runbook arm would only show that a planted fact can be found.
@@ -58,7 +60,9 @@ The final run (M7) has 263 scored agent runs on seeds 11, 12 and 13, plus 24 run
 
 Successful fixes by tier and arm. A cell has 18 runs, except the runbook tier without runbooks, which has 6 by design, and the runbook tier in `all`, which lost one run.
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 17/17. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
+
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) |
 |---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 17/18 |
 | Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
@@ -66,7 +70,7 @@ Successful fixes by tier and arm. A cell has 18 runs, except the runbook tier wi
 
 ### Diagnosis accuracy
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` | `rules` |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) | `rules` |
 |---|---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 18/18 | 6/6 |
 | Runbook | 6/6 | 18/18 | 6/6 | 16/17 | 6/6 |
@@ -92,6 +96,15 @@ The `all` arm has all 5 failed fixes among the arms that could succeed. They hav
 
 The ServiceAccount is where the fault was injected, so the second patch is arguably the more complete fix. This is a scoring rule of the harness and not evidence that docs mislead the agent. The same two-patch shape appears without any docs tool: in 2 of 3 `cluster` runs on this scenario. It appears in 3 of 8 `all` runs and in 0 of 9 `cluster+runbooks` runs. Seven of the eight `all` runs searched the docs for how a pod inherits pull secrets from its ServiceAccount, which may have encouraged the second patch. The numbers are too small to say.
 
+**Replay.** To measure this, the rejected fixes were replayed after the run. Each incident was recreated from its seed, and the saved patches were applied with ServiceAccount allowed and checked with the scenario's own checks. No model was called.
+
+| Saved fixes replayed | Arm | As scored | Replayed |
+|---|---|---|---|
+| 3, with the secret name from the runbook | `all` | rejected | 3 of 3 succeed |
+| 4, with a guessed secret name | `cluster`, `cluster+docs` | rejected | 0 of 4 succeed |
+
+So on the runbook tier `all` is 14/17 as scored and 17/17 with the replay, against 18/18 for `cluster+runbooks`. The guessed names still fail, which shows the wider rule lets through nothing that a correct value wouldn't earn. The table above keeps the original score, because the rule was widened after the results were seen. `python -m triage.replay` repeats the replay from the saved results.
+
 **Two malformed patches.** One patch misspelled `spec` as `spac`, so it applied and changed nothing. One had an extra closing brace and was rejected as invalid JSON. Neither run had searched the docs. These are output errors by the model. That both fell in the `all` arm is most likely chance: 2 of 53 runs.
 
 ### Stability
@@ -108,7 +121,7 @@ The ServiceAccount is where the fault was injected, so the second patch is argua
 | The stale runbook wins sometimes on `runbook/pull-secret` | 1 to 4 of 9 runs | 0/9 |
 | `all` is within 3 fixes of `cluster+runbooks` on the runbook tier | at most 3 | 4 (14/17 against 18/18) |
 
-The first two are the same miss. The stale-runbook result was seen on the earlier model and did not carry over to this one. The third is the ServiceAccount rejection described above.
+The first two are the same miss. The stale-runbook result was seen on the earlier model and did not carry over to this one. The third is the ServiceAccount rejection described above; with the replayed fixes the gap is 1, inside the predicted range, but the prediction is scored on the original results.
 
 Every prediction and outcome is in the combined report, which `python -m triage.report` rebuilds from the run folders.
 
@@ -156,5 +169,5 @@ The first harness command applies every scenario's reference fix and calls no mo
 - **Synthetic faults.** Each scenario has one injected fault in a small namespace. Real incidents are messier, and the results measure capability on known fault types.
 - **Docs arms are not reproducible.** The documentation index changes daily, and the agent's queries vary, so the cache rarely hits.
 - **Not blind.** The predictions were written after exploratory runs.
-- **The fix validator shapes one result.** It can't patch a ServiceAccount, so a fix that also repairs the ServiceAccount is scored as rejected. That accounts for three of the five failures in the `all` arm.
+- **The fix validator shapes one result.** It can't patch a ServiceAccount, so a fix that also repairs the ServiceAccount is scored as rejected. That accounts for three of the five failures in the `all` arm. A replay of those three fixes with ServiceAccount allowed succeeded each time.
 - **A misspelled field passes validation.** A patch with an unknown top-level field is accepted and applied as a change to nothing. It is scored correctly as a failed fix, and a stricter validator would have rejected it earlier.
