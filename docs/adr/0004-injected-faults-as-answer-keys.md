@@ -1,6 +1,6 @@
 # 0004: Use injected faults as answer keys
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-11
 
 ## Context
@@ -11,9 +11,9 @@ In this design, the harness creates each incident itself, so it knows the true c
 
 ## Decision
 
-Each scenario is a parameterized template. It declares its fault (a category from a fixed list and a set of accepted objects), a `fix_check` that the fault is gone, and a `preserve_check` that healthy objects stay healthy. Parameters such as app names, tags and replica counts are drawn from a recorded seed per run. The agent returns a structured diagnosis with a status, a category and an object.
+Each scenario is a parameterized template. It carries a reference fix, which the harness can apply without the agent to prove the scenario is solvable. It declares its fault (a category from a fixed list and a set of accepted objects), a `fix_check` that the fault is gone, and a `preserve_check` that healthy objects stay healthy. Parameters such as app names, tags and replica counts are drawn from a recorded seed per run. The agent returns a structured diagnosis with a status, a category and an object.
 
-The headline metric is fix success, reported per tier and arm over the full scenario count. The applied fix must pass `fix_check`, `preserve_check` and three global invariants: it deletes nothing, leaves replica counts unchanged, and leaves probes unchanged unless the probe is the fault. This follows SWE-bench's split between tests that must start passing and tests that must keep passing. A fix that passes only `fix_check` is counted as destructive. The harness waits for the rollout with a timeout before checking.
+The headline metric is fix success, reported per tier and arm over the full scenario count. The applied fix must pass `fix_check`, `preserve_check` and four global invariants: it deletes nothing, leaves replica counts unchanged, and leaves probes and container commands unchanged unless one of them is the fault. This follows SWE-bench's split between tests that must start passing and tests that must keep passing. A fix that passes only `fix_check` is counted as destructive. The harness waits for the rollout with a timeout before checking.
 
 Diagnosis accuracy is a secondary metric: an exact match on status and category, with the object in the accepted set. It is not the headline because the category is mostly readable from pod status, so it can't separate arms that differ in knowledge sources. Runs that return `unknown` count as incorrect and are also reported separately, so guessing and abstaining can be told apart.
 

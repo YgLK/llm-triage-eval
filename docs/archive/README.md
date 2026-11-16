@@ -9,6 +9,8 @@ Archived files:
 - `EVAL_PROGRESS.md`
 - `EXPERIMENTS.md`
 - `LEGACY_AGENT_RULES.md`
+- `LEGACY_RAG.md`: the README of the documentation Q&A project, before the incident triage redesign
+- `LEGACY_ROADMAP.md`: that project's roadmap
 - `PRD.md`
 - `README_CLI.md`
 - `README_CONFIG.md`
@@ -24,6 +26,8 @@ Archived files:
 Active docs that should stay easy to find:
 
 - `README.md`
+- `docs/TRIAGE_CASE_STUDY.md`
+- `docs/design/incident-triage.md`
 - `docs/KNOWLEDGE_VAULT.md`
 - `docs/CLI_HANDLERS.md`
 - `docs/MAP.md`

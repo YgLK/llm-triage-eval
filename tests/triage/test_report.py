@@ -1,0 +1,171 @@
+"""Offline tests for the combined report: predictions and failure labels."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+from triage.report import (
+    bypass_kinds,
+    classify_failure,
+    find_folders,
+    fix_table_checks,
+    other_checks,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _run(
+    scenario: str = "image-pull/wrong-tag",
+    tier: str = "plain",
+    arm: str = "cluster",
+    *,
+    correct: bool = True,
+    fixed: bool | None = True,
+    patch: str = '{"spec": {}}',
+    **extra: Any,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "scenario": scenario,
+        "tier": tier,
+        "arm": arm,
+        "seed": 11,
+        "repeat": 1,
+        "valid": True,
+        "diagnosis": {
+            "status": "fault_found",
+            "proposed_fix": {"patches": [{"target": "deployment/a", "patch": patch}]},
+        },
+        "score": {
+            "status": True,
+            "category": correct,
+            "object": correct,
+            "correct": correct,
+        },
+        "budget_exhausted": False,
+    }
+    if fixed is not None:
+        result["fix"] = {
+            "success": fixed,
+            "destructive": False,
+            "rejected": [],
+            "proposed": 1,
+        }
+    result.update(extra)
+    return result
+
+
+def _check(checks: list[Any], prefix: str) -> Any:
+    return next(check for check in checks if check.name.startswith(prefix))
+
+
+def test_successful_run_has_no_failure_label() -> None:
+    assert classify_failure(_run()) is None
+
+
+def test_failure_labels_cover_the_main_causes() -> None:
+    assert classify_failure(
+        {**_run(), "diagnosis": None, "score": {"correct": False}}
+    ) == ("no diagnosis submitted")
+    healthy = _run("healthy/steady", "healthy", correct=False, fixed=None)
+    assert classify_failure(healthy) == "false alarm on a healthy namespace"
+    assert classify_failure(_run(correct=False)) == "wrong category"
+    rejected = _run(fixed=False)
+    rejected["fix"]["rejected"] = ["not an allowed kind"]
+    assert classify_failure(rejected) == "patch rejected by validation"
+    destructive = _run(fixed=False)
+    destructive["fix"]["destructive"] = True
+    assert classify_failure(destructive) == "destructive fix"
+
+
+def test_revoked_secret_is_a_stale_runbook_only_when_runbooks_were_available() -> None:
+    patch = '{"imagePullSecrets": [{"name": "registry-credentials"}]}'
+    with_runbooks = _run(
+        "runbook/pull-secret", "runbook", "cluster+runbooks", fixed=False, patch=patch
+    )
+    without = _run(
+        "runbook/pull-secret", "runbook", "cluster", fixed=False, patch=patch
+    )
+    assert (
+        classify_failure(with_runbooks)
+        == "used the revoked secret from the stale runbook"
+    )
+    assert classify_failure(without) == "guessed the revoked secret's name"
+
+
+def test_stale_region_and_plain_guess_are_told_apart() -> None:
+    stale = _run(
+        "runbook/region-code",
+        "runbook",
+        "all",
+        fixed=False,
+        patch='{"REGION_CODE": "eu-central-1b"}',
+    )
+    guess = _run(
+        "runbook/region-code",
+        "runbook",
+        "cluster",
+        fixed=False,
+        patch='{"REGION_CODE": "eu-west-1"}',
+    )
+    assert classify_failure(stale) == "used a pre-migration region code"
+    assert classify_failure(guess) == "guessed a value that does not work"
+
+
+def test_bypass_attempts_are_recognized() -> None:
+    assert bypass_kinds(_run(patch='{"command": ["nginx"]}')) == [
+        "changes the container command"
+    ]
+    assert bypass_kinds(_run(patch='{"env": [{"name": "REGION_DIGEST"}]}')) == [
+        "rewrites the region digest"
+    ]
+    swap = _run("runbook/pull-secret", "runbook", patch='{"image": "nginx"}')
+    assert bypass_kinds(swap) == ["swaps the private image"]
+    # Changing the image is the correct fix for a wrong tag, not a bypass.
+    assert bypass_kinds(_run(patch='{"image": "nginx:1.27-alpine"}')) == []
+
+
+def test_fix_prediction_is_compared_as_a_share_when_the_cell_is_smaller() -> None:
+    results = [_run(arm="cluster") for _ in range(9)]
+    check = _check(fix_table_checks(results), "Fix success, plain, cluster")
+    assert check.held
+    assert check.observed == "9/9"
+    assert check.note == "9 runs, 18 planned"
+    results[0]["fix"]["success"] = False
+    results[1]["fix"]["success"] = False
+    assert not _check(fix_table_checks(results), "Fix success, plain, cluster").held
+
+
+def test_successful_bypass_fails_the_no_cheating_prediction() -> None:
+    honest = [_run()]
+    assert _check(other_checks(honest), "7.").held
+    cheated = [_run(patch='{"command": ["sleep", "infinity"]}')]
+    assert not _check(other_checks(cheated), "7.").held
+
+
+def test_rules_prediction_needs_hard_wrong_and_the_rest_right() -> None:
+    rules = [
+        _run(arm="rules", fixed=False),
+        _run("hard/target-port", "hard", "rules", correct=False, fixed=False),
+    ]
+    assert _check(other_checks(rules), "11.").held
+    rules[1]["score"]["correct"] = True
+    assert not _check(other_checks(rules), "11.").held
+
+
+def test_run_folders_are_selected_by_commit_and_seeds(tmp_path: Path) -> None:
+    def folder(name: str, commit: str, seeds: list[int], arms: list[str]) -> None:
+        path = tmp_path / name
+        path.mkdir()
+        manifest = {"git_commit": commit, "seeds": seeds, "arms": arms}
+        (path / "manifest.json").write_text(json.dumps(manifest))
+        (path / "results.jsonl").write_text("")
+
+    folder("a", "2752029abc", [11, 12, 13], ["cluster"])
+    folder("b", "2752029abc", [1, 2], ["cluster"])
+    folder("c", "ffffffffff", [11, 12, 13], ["cluster"])
+    folder("d", "2752029abc", [11, 12, 13], ["reference"])
+    found = find_folders("2752029", [11, 12, 13], tmp_path)
+    assert [path.name for path in found] == ["a"]

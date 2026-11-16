@@ -17,6 +17,14 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
 | UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
+| Incident triage harness (scenario templates, checks, cluster lifecycle, run report) | `triage/harness.py`, `triage/scenario.py`, `triage/checks.py`, `triage/cluster.py`, `scenarios/` | `tests/triage/test_scenario.py`, `tests/triage/test_checks.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
+| Incident triage fix verification (patch validation, apply, global invariants) | `triage/fix.py` | `tests/triage/test_fix.py` | `uv run pytest tests/triage/test_fix.py -q` |
+| Incident triage runbook index (chunking, pgvector collection, `search_runbooks` tool) | `triage/runbooks.py`, `runbooks/` | `tests/triage/test_runbooks.py` | `uv run pytest tests/triage/test_runbooks.py -q` |
+| Incident triage public docs search (Context7 backend, disk cache, `search_docs` tool) | `triage/docs.py` | `tests/triage/test_docs.py` | `uv run pytest tests/triage/test_docs.py -q` |
+| Incident triage combined report (merge run folders, check predictions, classify failures) | `triage/report.py` | `tests/triage/test_report.py` | `uv run pytest tests/triage/test_report.py -q` |
+| Incident triage replay (re-apply saved fixes rejected only for their kind) | `triage/replay.py` | `tests/triage/test_replay.py` | `uv run pytest tests/triage/test_replay.py -q` |
+| Incident triage rules baseline (diagnosis without a model) | `triage/rules.py` | `tests/triage/test_rules.py` | `uv run pytest tests/triage/test_rules.py -q` |
+| Incident triage agent (hand-written loop, read-only cluster tools) | `triage/agent.py`, `triage/tools.py` | `tests/triage/test_agent.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py`, `dev_tools/aws_followup.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py`, `tests/dev_tools/test_aws_followup.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/dev_tools/test_aws_followup.py tests/test_repo_map.py -q` |
 | Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
 | Hosted eval run artifacts & gate | `support_graph/evaluation/hosted.py` + `support_graph/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
@@ -28,7 +36,7 @@ the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces
 ## Quality gate workflow
 
 Configure providers and LangSmith, then establish the first reviewed baseline
-using [README setup](../README.md#run). `doctor` checks hosted access only.
+using [README setup](archive/LEGACY_RAG.md#run). `doctor` checks hosted access only.
 Postgres, the selected index, and local corpus/chunk artifacts need separate checks.
 
 Change code or prompts, then run
@@ -68,6 +76,11 @@ handlers live in `support_graph/cli/handlers.py`.
 
 ## Standalone developer commands
 
+- `python -m triage.runbooks index` -> rebuild the runbook collection in pgvector from `runbooks/`; needs Postgres and the embedding provider; `python -m triage.runbooks search` runs one query against it
+- `python -m triage.docs` -> run one public-docs query through Context7 and the disk cache; needs `CONTEXT7_API_KEY` in the secrets file
+- `python -m triage.report` -> combine saved run folders into one report, compare each M7 prediction with its outcome and count failures by cause; reads results from disk and reruns nothing
+- `python -m triage.replay` -> recreate incidents from a saved `results.jsonl` and re-apply fixes that were rejected only for their kind, with `--allow-kind`; calls no model and changes no saved result; needs Docker, kind and kubectl
+- `python -m triage.harness` -> run scenario templates against the local kind cluster (`--seeds`, `--repeats`, `--only`, `--arms`, `--model`, `--provider`), score each diagnosis, apply and verify each proposed fix, and write a run folder with the manifest, results, traces and a Markdown summary; needs Docker, kind and kubectl; `--reference-fix` skips the agent and applies each scenario's own reference fix, with no model calls
 - `python -m dev_tools.aws_pilot run` -> compare no-retrieval, keyword-text and manually selected AWS slide answers; separate paired source-image development experiment
 - `python -m dev_tools.aws_pilot score` -> score a completed AWS pilot run against its course key; preserve versioned citation prompt contracts for historical runs
 - `python -m dev_tools.aws_prepare` -> prepare and verify frozen AWS test inputs

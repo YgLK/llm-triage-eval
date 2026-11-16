@@ -1,183 +1,122 @@
 # SupportGraph
 
-SupportGraph is a local-first, evaluation-first RAG assistant for grounded Kubernetes troubleshooting. It turns a pinned `kubernetes/website` docs snapshot into indexed evidence, runs a LangGraph pipeline that retrieves and grades relevant context for each user turn, and returns grounded answers with citations, traces, and reproducible offline evaluation artifacts for debugging and model comparison. The CLI is `grounded-support-rag`.
+An evaluation harness for a Kubernetes incident triage agent. It injects a known fault into a local cluster, lets an agent investigate with read-only tools, applies the fix the agent proposes, and checks whether the cluster recovered.
 
-The system is a production-shaped modular monolith, not a production-ready SaaS: it is built to demonstrate a defensible LLM systems story (retrieval, grounding, evaluation, observability) without the auth, tenancy, retention, and SLO machinery real production traffic would require.
+The question it answers: **what does each knowledge source add?** The agent can use the live cluster, a team's private runbooks, and current public documentation. Each source can be switched off, so the evaluation measures what it contributes to the fix.
 
-## Scope
+> **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
-- Deterministic data prep: raw dataset loading, section-aware chunking, turn-level example building, stable eval subsets
-- Retrieval stack: Postgres + pgvector indexing with provider-swappable embeddings
-- Runtime graph: retrieve evidence, decide `answer` / `clarify` / `abstain`, return cited responses, persist traces
-- Evaluation: retrieval, generation, grounding, and end-to-end metrics with failure review artifacts
-- Local workbench: FastAPI + Jinja2 + HTMX UI over runs, evals, reports, and traces
+## Results
 
-## AWS evaluation case study
+The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
 
-The [AWS study-assistant experiment](docs/AWS_CASE_STUDY.md) evaluates retrieval separately from the Kubernetes graph. It compares answers without documents, BM25-retrieved slides and manually selected evidence, with frozen inputs, separate scoring keys and explicit citation checks. [Preparation and comparison commands](docs/AWS_PILOT.md#fresh-test-comparison) reproduce the experiment when the private course sources are available; offline tests use synthetic fixtures.
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
+|---|---|---|---|---|
+| Plain | 18/18 | 18/18 | 18/18 | 17/18 |
+| Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
+| Hard | 18/18 | 18/18 | 18/18 | 17/18 |
 
-## Stack
+- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
+- **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
+- **Without the fact, the agent guesses.** It never said it didn't know. It proposed plausible secret names and old region codes, and once tried to rewrite the check that was failing.
+- **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
+- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
+- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, all three succeed, and the cell is 17/17.
 
-- Runtime: `Python 3.11`, `LangGraph`, `LangChain`
-- Retrieval: `Postgres`, `pgvector`
-- Providers: `OpenRouter`, `Ollama`
-- Workbench: `FastAPI`, `Jinja2`, `HTMX`
+Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
 
-## LangGraph Runtime
-Runtime behavior:
-
-- Routes the user turn before retrieval
-- Builds a search query from conversation context
-- Retrieves and grades evidence before generation
-- Retries retrieval with query refinement when evidence is partial
-- Returns grounded `answer`, `clarify`, or `abstain` outputs with citations and trace artifacts
+## How it works
 
 ```mermaid
 flowchart TD
-    A([START]) --> B[route_query]
-    B -->|document_query| C[prepare_query]
-    B -->|chitchat / unsupported| G[resolve_without_answer]
-    C --> D[retrieve_docs]
-    D --> E[grade_evidence]
-    E -->|sufficient| F[generate_response]
-    E -->|partial and attempts remain| H[refine_query]
-    H --> D
-    E -->|insufficient or attempts exhausted| G
-    F --> I[finalize]
-    G --> I
-    I --> J([END])
+    H[Harness<br/>scenarios, checks, scoring] --> A[Agent<br/>hand-written loop]
+    A --> CT[Cluster tools<br/>read-only]
+    A --> RS[Runbook search]
+    A --> DS[Docs search]
+    CT --> API[kind API server<br/>RBAC: read one namespace]
+    API --> NS[Scenario namespace<br/>app + injected fault]
+    RS --> PG[(Postgres + pgvector<br/>runbooks)]
+    DS --> C7[Context7]
+    H -. applies validated fix .-> NS
 ```
 
-## Why This Stack
+For each run, the harness:
 
-- **LangGraph** models retrieval as a stateful workflow: route the turn, prepare a query, retrieve, grade evidence, retry with query refinement, and fall back to `clarify` / `abstain` when evidence is insufficient. One graph makes routing, grading, retries, and fallback decisions inspectable in traces instead of hiding them in ad hoc prompt chains.
-- **Postgres + pgvector** keeps retrieval grounded in a pinned Kubernetes docs corpus. Answers cite retrieved chunks only, so quality is bounded by what the index returns rather than parametric memory, and the index is reproducible from a fetched docs ref.
-- **Evaluation** catches regressions before claims. LangSmith hosts immutable datasets and experiments; local artifacts support failure review. Retrieval metrics (Doc Recall@1/3/5, Span Recall@5, MRR@5), generation metrics (ROUGE-L, F1), citation metrics, required-points coverage, and manual review separate retrieval, grounding, citation, and answer-completeness failures. Offline tests exercise the workflow with scripted external services.
-- **What the historical Smoke-10 failure teaches:** the one remaining `weak_citations` case is a PVC Pending answer that is well-grounded and cites acceptable storage docs (`storage-classes`, `csi-storage-capacity`, `persistent-volume-claim`), but legacy citation coverage still expects the gold `concepts/storage/dynamic-provisioning` doc/span that was not retrieved. It shows that strict gold-span citation metrics can undercount acceptable grounded answers. Reproduce the case under the current evaluation workflow before choosing a citation fix.
+1. Creates a namespace with an opaque name and deploys a healthy app.
+2. Injects one fault and waits for its symptom.
+3. Runs the agent with the tools its arm allows.
+4. Scores the diagnosis against the injected fault.
+5. Validates the proposed patch, applies it, and checks that the fault is gone and nothing healthy broke.
 
-## Evaluation Snapshot
+Three design choices carry most of the weight:
 
-Historical headline run: Kubernetes Smoke-10 troubleshooting baseline (`10` examples):
+- **Fix success is the headline metric, not diagnosis accuracy.** The fault category is mostly readable from pod status, so diagnosis can't tell the arms apart.
+- **The agent can't change the cluster.** Kubernetes RBAC limits it to reading one namespace. The harness applies fixes, and validates every patch first.
+- **The runbook collection has distractors.** Stale, staging and other-service runbooks sit next to the right ones, so finding the answer is not the same as choosing it.
 
-- Chat: `openrouter / openai/gpt-oss-120b:nitro`
-- Embeddings: `openrouter / openai/text-embedding-3-small`
-- Run: `20260629-002315-kubernetes-smoke`
-- `Doc Recall@1 0.700`, `Doc Recall@3 0.900`, `Span Recall@5 1.000`, `MRR@5 0.800`
-- `ROUGE-L 0.161`, `F1 0.204`, `Citation Coverage 0.900`
-- Failure bucket: `weak_citations` only (`1` PVC example); `incomplete_answer` cleared
+## What's in the repository
 
-The Kubernetes baseline is intentionally artifact-heavy: each eval writes traces, prediction records, retrieval examples, manual-review CSVs, and a summary that separates retrieval, grounding, citation, and answer-completeness failures.
+| Path | What it is |
+|---|---|
+| `triage/` | The harness, the agent loop, the read-only cluster tools, fix verification, runbook and docs search, and the rules baseline. |
+| `scenarios/` | Eight scenario templates: two plain faults, two that need a runbook, two hard ones and two healthy controls. |
+| `runbooks/` | Thirteen runbooks and incident reviews, including the distractors. |
+| `tests/triage/` | Offline tests. They need no cluster and no model. |
+| `docs/TRIAGE_CASE_STUDY.md` | The method, results and limits. |
+| `docs/design/incident-triage.md` | The system design, with [ADRs](docs/adr/README.md) for the main decisions. |
+| `docs/design/m7-predictions.md` | Predictions committed before the final run. |
+| `wiki/supportgraph/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
+| `docs/MAP.md` | Where to change what, kept in sync by a test. |
+| `support_graph/`, `dev_tools/` | The earlier documentation Q&A project and the AWS experiment tools. See Background. |
 
-These historical metrics do not describe the current promoted LangSmith baseline or expanded-set quality. See [ROADMAP](ROADMAP.md) for the remaining live verification and quality work.
+## Run it
 
-## Run
-
-For a fresh checkout, create local config files. If these files already exist, edit them instead of overwriting them.
+Requirements: Docker, [kind](https://kind.sigs.k8s.io/), kubectl within one minor version of the cluster, and [uv](https://docs.astral.sh/uv/). Agent runs need an OpenRouter key in `.env`; the docs arms also need a Context7 key.
 
 ```bash
 uv sync --locked --dev
 cp .env.example .env
-cp support_graph.kubernetes.toml support_graph.toml
 docker compose up -d postgres
 ```
 
-Required local config:
-
-- `.env`: set `SUPPORT_GRAPH_POSTGRES_DSN`
-- `.env`: if using OpenRouter for chat or embeddings, set `SUPPORT_GRAPH_OPENROUTER_API_KEY`
-- `.env`: set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT` for evaluation and `doctor`
-- `support_graph.toml`: choose provider combination under `[runtime]`
-
-Use `support_graph.toml` throughout the demo. The committed Kubernetes config disables tracing; the `.env` setting above overrides it. LangSmith is required for evaluation even with local model providers. The general-purpose `support_graph.toml.example` is an alternative starting point with different model and prompt defaults.
-
-Build the corpus and index in a fresh environment:
+Check the scenarios and the fix pipeline. This creates the kind cluster on first use and calls no model:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml fetch-kubernetes-docs --ref 7ff168ffa18eb581d9cf0cbfb959f81dae6d78fd --output raw/kubernetes/current
-uv run --locked grounded-support-rag --config-file support_graph.toml build-chunks --domain kubernetes
-uv run --locked grounded-support-rag --config-file support_graph.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/smoke.jsonl
-uv run --locked grounded-support-rag --config-file support_graph.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/expanded.jsonl
-uv run --locked grounded-support-rag --config-file support_graph.toml index-docs --domain kubernetes
+uv run python -m triage.harness --reference-fix --seeds 1
 ```
 
-If the corpus already exists, inspect `raw/kubernetes/current/manifest.json` before reusing it. `--replace` deletes the existing corpus and is not part of the default setup. Indexing calls the embedding provider.
-
-Stop if either validator reports errors. Smoke-10 and the 50-example expanded set pass static validation against the pinned corpus. This checks token grounding, not factual correctness or equivalent meaning across aliases. Review the generated questions, references, and rubric before baseline promotion; [ROADMAP P1](ROADMAP.md#p1-reproducible-local-demo) tracks the remaining semantic review.
-
-If you have a compatible `support_graph.pg.dump`, restore it instead of indexing. Use a disposable local database; this command replaces existing database objects. You still need matching local corpus metadata and chunks. The dump's embedding model must match the runtime config.
+Index the runbooks, then run the agent on one scenario:
 
 ```bash
-docker compose up -d postgres
-docker compose exec -T postgres pg_restore -U postgres -d support_graph --clean --if-exists < support_graph.pg.dump
+uv run python -m triage.runbooks index
+uv run python -m triage.harness --seeds 1 --only image-pull
 ```
 
-Check local database health and collection counts:
+Run the rules baseline, which also needs no model:
 
 ```bash
-docker compose ps postgres
-docker compose exec -T postgres psql -U postgres -d support_graph -c 'SELECT c.name, count(e.collection_id) AS chunks FROM langchain_pg_collection c LEFT JOIN langchain_pg_embedding e ON e.collection_id = c.uuid GROUP BY c.name;'
+uv run python -m triage.harness --seeds 1 --arms rules
 ```
 
-Compare the selected collection's count with the chunk JSONL. These Docker commands check the Compose database; if your DSN points elsewhere, check that database instead.
+Each evaluation writes a folder under `outputs/dev_tools/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
 
-Check hosted dataset access, then run smoke evaluation:
+Run the offline tests:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml doctor --domain kubernetes --subset smoke
-uv run --locked grounded-support-rag --config-file support_graph.toml eval --domain kubernetes --subset smoke
+uv run pytest tests/triage -q
 ```
 
-`doctor` checks LangSmith connectivity, dataset, and baseline access without model calls or dataset writes. It does not check corpus files, chunks, or pgvector. A missing dataset is expected before the first eval publishes it. `State: ready` means the dataset exists and can still accompany `Promoted baseline: missing`.
+## Background
 
-Evaluation calls model providers and writes a hosted experiment plus local artifacts under `outputs/evals/runs/<run-id>/`. Exit codes are `0` for passed, `1` for regressed, and `2` for invalid. The first completed run can exit `2` solely because no promoted baseline exists. Check the reported reasons before proceeding.
+This repository started as a retrieval-augmented assistant that answered questions from Kubernetes documentation. Two measurements ended that design:
 
-For the initial baseline, run from a clean Git checkout. Review the experiment, `summary.md`, failures, and traces. If execution and feedback are complete and the only gate reason is `No promoted baseline for dataset`, promote that reviewed experiment. Substitute its experiment ID, not the local run ID:
+- In the [AWS study-assistant experiment](docs/AWS_CASE_STUDY.md), retrieved course slides did not improve answers. The model already knew the material.
+- A check on recent Kubernetes releases showed the model inventing feature gate names it didn't know, while the project's own pinned index was too stale to help and an off-the-shelf docs tool already did the job.
 
-```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml baseline-promote --experiment-id <experiment-id> --reason "Initial reviewed smoke baseline"
-uv run --locked grounded-support-rag --config-file support_graph.toml eval --domain kubernetes --subset smoke
-```
+The conclusion was that an own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 
-Promotion records the baseline for that exact dataset and writes a verified evidence ZIP under `outputs/baselines/`. It requires a completed experiment, required feedback, and clean Git metadata. Review later regressions rather than promoting them automatically. Expanded evaluation needs its own baseline because its dataset differs.
+The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code is still in `support_graph/`, and its final state is tagged `v0-rag-qa`.
 
-`eval` prints a run-directory path such as `outputs/evals/runs/<run-id>`. Use its final path segment as `--run-id` for inspection, then open the workbench:
+## Limits
 
-```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml review-failures --run-id <run-id>
-uv run --locked grounded-support-rag --config-file support_graph.toml trace-show --run-id <run-id> --example-id <example-id>
-uv run --locked grounded-support-rag --config-file support_graph.toml ui --host 127.0.0.1 --port 8008
-```
-
-Open `http://127.0.0.1:8008` and inspect the new eval, one example, its trace, and the summary. Existing artifacts can be browsed without running another evaluation.
-
-For command dispatch and handler responsibilities, see `docs/CLI_HANDLERS.md`.
-For where-to-change-what and an index of commands and stream events, see `docs/MAP.md`.
-
-## Development checks
-
-Install the locked dev tools and Git hook (replaces an existing pre-commit shim):
-
-```bash
-uv sync --locked --dev
-uv run --locked prek install -f
-```
-
-Run repository checks before handing off a change:
-
-```bash
-make check
-uv run --locked pytest
-```
-
-`prek` reads `.pre-commit-config.yaml`. Hooks check file hygiene, YAML/TOML,
-large added files, private keys, Ruff lint/format, lockfile freshness, and
-whole-project types. Hygiene and Ruff hooks may edit files; review changes and
-rerun. Keep the Ruff hook revision aligned with `uv.lock`. Tests skip live
-integration checks unless `--run-integration` is passed.
-
-Tool settings live in `ruff.toml` and `ty.toml` (both tools use TOML, not YAML).
-Ruff checks basic correctness, imports, common bug patterns, modern Python syntax,
-and unused suppressions. ty uses its default type checks plus errors for blanket
-and unused ignore comments, missing generic type arguments, and unsound returns.
-Both infer the Python version from
-`project.requires-python` in `pyproject.toml`.
+One model and one provider. Two scenario templates per tier. Runbooks and scenarios written by the same author. Synthetic single-fault incidents in a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.

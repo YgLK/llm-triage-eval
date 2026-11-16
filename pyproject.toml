@@ -29,6 +29,10 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "tqdm>=4.67.3",
     "langsmith>=0.7.20",
+    "pypdf>=6.20.1",
+    "pyyaml>=6.0.3",
+    "httpx>=0.28.1",
+    "kubernetes>=37.0.2",
 ]
 
 [project.scripts]

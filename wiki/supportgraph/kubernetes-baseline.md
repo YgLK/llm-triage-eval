@@ -16,7 +16,7 @@ Inspection on 2026-10-15 found 1,674 Markdown files in the pinned English docs s
 
 In the Pods overview, `glossary_tooltip` removal deletes `containers` from the definition. In the Deployment overview it deletes `Pods` and `ReplicaSets`. Service glossary definitions and meaningful notes are also omitted. The existing parser test explicitly expects a note body to disappear, so passing tests do not establish extraction fidelity. Reproduction and source locations are preserved in [Kubernetes Source Fidelity](../../raw/supportgraph/2026-10-15-kubernetes-source-fidelity.md).
 
-The exact match between indexed and local chunks verifies indexing consistency only. Correct extraction before a new quality baseline, then rebuild chunks, revalidate labels, and reindex. No model-quality regression size has been measured for this defect. The [roadmap](../../ROADMAP.md#p1-reproducible-local-demo) tracks the correction.
+The exact match between indexed and local chunks verifies indexing consistency only. Correct extraction before a new quality baseline, then rebuild chunks, revalidate labels, and reindex. No model-quality regression size has been measured for this defect. The [roadmap](../../docs/archive/LEGACY_ROADMAP.md#p1-reproducible-local-demo) tracks the correction.
 
 ## Baseline Run
 
