@@ -53,18 +53,36 @@ class ValidatedPatch:
     body: dict[str, Any]
 
 
-def parse_patch(entry: Any, namespace: str | None = None) -> ValidatedPatch:
+def _canonical_kind(kind: str, extra_kinds: frozenset[str]) -> str | None:
+    lowered = kind.lower()
+    canonical = ALLOWED_KINDS.get(lowered)
+    if canonical is not None:
+        return canonical
+    for candidate in (lowered, lowered.removesuffix("s")):
+        if candidate in extra_kinds:
+            return candidate
+    return None
+
+
+def parse_patch(
+    entry: Any,
+    namespace: str | None = None,
+    extra_kinds: frozenset[str] = frozenset(),
+) -> ValidatedPatch:
     """Check one proposed patch without touching the cluster.
 
     The target must be `kind/name` with an allowed kind and a plain object
     name, so it can't smuggle in flags or another namespace. The body must be
     a mapping that doesn't try to rename or move the object.
+
+    `extra_kinds` widens the allowed kinds for a replay of saved fixes. An
+    evaluation run never sets it.
     """
     if not isinstance(entry, dict):
         raise PatchRejectedError("patch entry is not an object")
     target = str(entry.get("target", "")).strip()
     kind, separator, name = target.partition("/")
-    canonical = ALLOWED_KINDS.get(kind.lower())
+    canonical = _canonical_kind(kind, extra_kinds)
     if not separator or canonical is None:
         raise PatchRejectedError(
             f"target '{target}' is not an allowed kind/name; "
@@ -172,7 +190,12 @@ def _check_record(results: list[checks.CheckResult]) -> dict[str, Any]:
     }
 
 
-def verify_fix(namespace: str, proposed_fix: Any, scenario: Scenario) -> dict[str, Any]:
+def verify_fix(
+    namespace: str,
+    proposed_fix: Any,
+    scenario: Scenario,
+    extra_kinds: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     """Validate, apply and check a proposed fix. Returns the outcome record.
 
     Validation is all-or-nothing: if any patch is rejected, none is applied.
@@ -196,7 +219,7 @@ def verify_fix(namespace: str, proposed_fix: Any, scenario: Scenario) -> dict[st
     patches: list[ValidatedPatch] = []
     for entry in entries:
         try:
-            patch = parse_patch(entry, namespace)
+            patch = parse_patch(entry, namespace, extra_kinds)
             if cluster.AdminReader(namespace).get(patch.target) is None:
                 raise PatchRejectedError(
                     f"{patch.target} does not exist in the namespace"
