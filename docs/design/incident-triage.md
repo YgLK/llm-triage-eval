@@ -286,7 +286,7 @@ Two more arms exist for validation and comparison. Neither calls a model.
 
 ### Predictions
 
-Predictions are written and committed before the full run in M7, as one expected fix-success value per tier and arm. The report shows them next to the results.
+Predictions are written and committed before the full run in M7, as one expected fix-success value per tier and arm. The report shows them next to the results. They are in [m7-predictions.md](m7-predictions.md), with the run's settings and what would change the conclusion.
 
 Draft hypotheses, to be confirmed or replaced before M7. Two exploratory runs on the earlier model have already been seen, so these are no longer blind:
 
@@ -313,8 +313,8 @@ Every metric uses the full scenario count as its denominator. Failures, timeouts
 
 - Each scenario instance (template and seed) runs k times per arm, with k of at least 3.
 - **pass^k** is reported next to the mean: an instance passes only if all k repeats pass.
-- Confidence intervals are to be computed by resampling templates, not individual runs. This is not implemented yet; the report currently shows counts and `pass^k`. Seeds change names, not difficulty, so runs of one template are not independent samples.
-- With about two templates per tier, per-tier intervals will be wide. The report says so and presents per-tier results as a case study, with per-template results alongside.
+- No confidence intervals are reported. The design called for intervals resampled by template, but each tier has two templates, and a bootstrap over two units says nothing. The report shows counts per scenario and arm, and `pass^k`.
+- Per-tier numbers rest on two templates each, so the report presents them as a case study with per-scenario results alongside.
 
 ### Reproducibility
 
