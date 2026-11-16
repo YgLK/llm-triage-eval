@@ -34,3 +34,9 @@ raw/*
 raw/kubernetes/
 /aws-materials/
 /.audit/
+
+# Skills for the coding agent, not project code
+/skills/
+
+# Retired local notes kept for reference
+/.archive/
