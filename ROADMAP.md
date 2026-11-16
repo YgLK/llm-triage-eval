@@ -58,7 +58,7 @@ Interview signal:
 
 Goal: a fresh local checkout can run the same demo path without guesswork.
 
-Status: CLI and local artifact flow implemented. Fresh-setup and live demo verification remain open. Use the command sequence in [README](README.md#run) as the setup source of truth.
+Status: CLI and local artifact flow implemented. Fresh-setup and live demo verification remain open. Use the command sequence in [README](docs/LEGACY_RAG.md#run) as the setup source of truth.
 
 Checklist:
 
@@ -263,7 +263,7 @@ Interview signal:
 
 ## Demo Path
 
-Follow [README setup and baseline bootstrap](README.md#run), then the P1 artifact walkthrough. Keep commands there so the roadmap cannot drift into a second setup guide.
+Follow [README setup and baseline bootstrap](docs/LEGACY_RAG.md#run), then the P1 artifact walkthrough. Keep commands there so the roadmap cannot drift into a second setup guide.
 
 ## Do Not Spend Time On Yet
 
