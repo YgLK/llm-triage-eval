@@ -35,7 +35,7 @@ the run dir under outputs/tmp-flow (`manifest.json`, `predictions.jsonl`, traces
 ## Quality gate workflow
 
 Configure providers and LangSmith, then establish the first reviewed baseline
-using [README setup](LEGACY_RAG.md#run). `doctor` checks hosted access only.
+using [README setup](archive/LEGACY_RAG.md#run). `doctor` checks hosted access only.
 Postgres, the selected index, and local corpus/chunk artifacts need separate checks.
 
 Change code or prompts, then run

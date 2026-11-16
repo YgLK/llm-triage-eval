@@ -106,7 +106,7 @@ This repository started as a retrieval-augmented assistant that answered questio
 
 The conclusion was that an own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 
-The earlier project is described in [docs/LEGACY_RAG.md](docs/LEGACY_RAG.md). Its code is still in `support_graph/`, and its final state is tagged `v0-rag-qa`.
+The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code is still in `support_graph/`, and its final state is tagged `v0-rag-qa`.
 
 ## Limits
 
