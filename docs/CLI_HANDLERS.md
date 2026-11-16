@@ -119,7 +119,7 @@ sequenceDiagram
 - Use when: measuring retrieval, generation, grounding, citations, and failure buckets against the promoted baseline.
 - Requirements: chat provider, embedding provider, Postgres/pgvector index, LangSmith.
 
-Exit codes are `0` for passed, `1` for regressed, and `2` for invalid. A completed experiment without a promoted baseline has an invalid comparison. See [README baseline bootstrap](LEGACY_RAG.md#run) before the first evaluation.
+Exit codes are `0` for passed, `1` for regressed, and `2` for invalid. A completed experiment without a promoted baseline has an invalid comparison. See [README baseline bootstrap](archive/LEGACY_RAG.md#run) before the first evaluation.
 
 ### `baseline-promote`
 

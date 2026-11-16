@@ -1,6 +1,6 @@
 # SupportGraph: the documentation Q&A project (legacy)
 
-> This describes the project as it was before the incident triage redesign. The code is still in `support_graph/` and its final state is tagged `v0-rag-qa`. The current project is described in the [README](../README.md).
+> This describes the project as it was before the incident triage redesign. The code is still in `support_graph/` and its final state is tagged `v0-rag-qa`. The current project is described in the [README](../../README.md).
 
 SupportGraph is a local-first, evaluation-first RAG assistant for grounded Kubernetes troubleshooting. It turns a pinned `kubernetes/website` docs snapshot into indexed evidence, runs a LangGraph pipeline that retrieves and grades relevant context for each user turn, and returns grounded answers with citations, traces, and reproducible offline evaluation artifacts for debugging and model comparison. The CLI is `grounded-support-rag`.
 
@@ -16,7 +16,7 @@ The system is a production-shaped modular monolith, not a production-ready SaaS:
 
 ## AWS evaluation case study
 
-The [AWS study-assistant experiment](AWS_CASE_STUDY.md) evaluates retrieval separately from the Kubernetes graph. It compares answers without documents, BM25-retrieved slides and manually selected evidence, with frozen inputs, separate scoring keys and explicit citation checks. [Preparation and comparison commands](AWS_PILOT.md#fresh-test-comparison) reproduce the experiment when the private course sources are available; offline tests use synthetic fixtures.
+The [AWS study-assistant experiment](../AWS_CASE_STUDY.md) evaluates retrieval separately from the Kubernetes graph. It compares answers without documents, BM25-retrieved slides and manually selected evidence, with frozen inputs, separate scoring keys and explicit citation checks. [Preparation and comparison commands](../AWS_PILOT.md#fresh-test-comparison) reproduce the experiment when the private course sources are available; offline tests use synthetic fixtures.
 
 ## Stack
 
@@ -70,7 +70,7 @@ Historical headline run: Kubernetes Smoke-10 troubleshooting baseline (`10` exam
 
 The Kubernetes baseline is intentionally artifact-heavy: each eval writes traces, prediction records, retrieval examples, manual-review CSVs, and a summary that separates retrieval, grounding, citation, and answer-completeness failures.
 
-These historical metrics do not describe the current promoted LangSmith baseline or expanded-set quality. See [ROADMAP](../ROADMAP.md) for the remaining live verification and quality work.
+These historical metrics do not describe the current promoted LangSmith baseline or expanded-set quality. See [ROADMAP](LEGACY_ROADMAP.md) for the remaining live verification and quality work.
 
 ## Run
 
@@ -104,7 +104,7 @@ uv run --locked grounded-support-rag --config-file support_graph.toml index-docs
 
 If the corpus already exists, inspect `raw/kubernetes/current/manifest.json` before reusing it. `--replace` deletes the existing corpus and is not part of the default setup. Indexing calls the embedding provider.
 
-Stop if either validator reports errors. Smoke-10 and the 50-example expanded set pass static validation against the pinned corpus. This checks token grounding, not factual correctness or equivalent meaning across aliases. Review the generated questions, references, and rubric before baseline promotion; [ROADMAP P1](../ROADMAP.md#p1-reproducible-local-demo) tracks the remaining semantic review.
+Stop if either validator reports errors. Smoke-10 and the 50-example expanded set pass static validation against the pinned corpus. This checks token grounding, not factual correctness or equivalent meaning across aliases. Review the generated questions, references, and rubric before baseline promotion; [ROADMAP P1](LEGACY_ROADMAP.md#p1-reproducible-local-demo) tracks the remaining semantic review.
 
 If you have a compatible `support_graph.pg.dump`, restore it instead of indexing. Use a disposable local database; this command replaces existing database objects. You still need matching local corpus metadata and chunks. The dump's embedding model must match the runtime config.
 

@@ -50,7 +50,7 @@ Generated benchmark labels remain candidates for review even when token groundin
 
 The general FailedScheduling question also has a resource-focused reference despite source coverage of taints. Narrow its scope or make remediation follow the Event cause. The general PVC Pending reference omits delayed binding and consumer scheduling described by StorageClasses. These are benchmark-review findings, not measured generation failures.
 
-The [roadmap](../../ROADMAP.md#p1-reproducible-local-demo) tracks these prerequisites before hosted baseline promotion. None of these checks reproduces or supersedes the historical generation-variance metrics in [Kubernetes Baseline](kubernetes-baseline.md).
+The [roadmap](../../docs/archive/LEGACY_ROADMAP.md#p1-reproducible-local-demo) tracks these prerequisites before hosted baseline promotion. None of these checks reproduces or supersedes the historical generation-variance metrics in [Kubernetes Baseline](kubernetes-baseline.md).
 
 The later [source fidelity finding](kubernetes-baseline.md#source-fidelity-finding) also shows that the loader drops meaningful Kubernetes content. Token grounding against those processed chunks cannot detect source omissions. Revalidate both subsets after extraction is corrected.
 
