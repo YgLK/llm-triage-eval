@@ -12,10 +12,10 @@ The plan for the incident triage project. The [design doc](docs/design/incident-
 | M4 | Hand-written agent loop, structured answer, traces | Done |
 | M5 | Runbooks with distractors, runbook index, runbook and hard scenarios | Done |
 | M6 | Public docs search and the two docs arms | Done. No docs-dependent scenario could be built. |
-| M7 | Predictions committed, then one full run on unseen seeds | Running |
-| M8 | README, case study and results | Drafted. Results are pending M7. |
+| M7 | Predictions committed, then one full run on unseen seeds | Done. 20 of 23 predictions held. |
+| M8 | README, case study and results | Done |
 
-Version 1 is finished when the case study's results tables are filled from M7 and each prediction is shown next to its outcome.
+Version 1 is finished: the case study's results come from M7, and each prediction is shown next to its outcome.
 
 ## After M7
 
@@ -30,6 +30,8 @@ M7 is the last full run for version 1. What it shows is handled in one of three 
 These are stated in the case study and are not planned for version 1.
 
 - App images are pinned by tag, not by digest.
+- The fix validator accepts a patch with a misspelled top-level field and applies it as a change to nothing. The run is scored correctly as a failed fix.
+- One M7 run is invalid because of a validator crash, fixed after the run. It was not repeated.
 - The harness does not check for leftover cluster-scoped objects.
 - The provider is pinned by name. DeepInfra serves this model from two endpoint tiers, and the tier is not pinned.
 - The legacy documentation Q&A code is still in `support_graph/`. The triage code uses three small pieces of it.
@@ -42,8 +44,9 @@ Each of these is a new experiment with its own predictions, not a continuation o
 |---|---|
 | A second model on the same seeds | A source effect can't be separated from a model effect with one model. |
 | Harder scenarios | Both hard scenarios are solved every time. A harder one needs the misleading signal on the faulty service itself, or a cause two hops from the symptom. |
-| Calibrated abstention on healthy controls | The agent raises false alarms and never answers `unknown`. Decision models that return probabilities could gate the answer. |
-| Retrieval that respects document freshness | The agent sometimes follows a stale runbook. Chunking separates a runbook's table from the text that says which runbook is current. |
+| Abstention when the fact is missing | Without the runbook the agent guessed a value in all 12 runs and never answered `unknown`. Healthy controls are not the problem: M7 had no false alarms in 72 runs. |
+| Harder distractors | The earlier model sometimes followed a stale runbook. This one never did in 18 runs, so the distractors no longer separate anything. |
+| Let the harness patch a ServiceAccount | Three correct fixes in M7 were rejected because they also patched the ServiceAccount, where the fault was injected. Needs its own safety rules first. |
 | Running scenarios in parallel | A full run takes hours because runs are serial. Namespaces are already independent. |
 | A k8sgpt baseline | A comparison with an existing tool, beyond the rules baseline. |
 | Multi-fault scenarios and a prompt-injection fault | Closer to real incidents, and a test of the read-only boundary under attack. |

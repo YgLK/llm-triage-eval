@@ -4,17 +4,26 @@ An evaluation harness for a Kubernetes incident triage agent. It injects a known
 
 The question it answers: **what does each knowledge source add?** The agent can use the live cluster, a team's private runbooks, and current public documentation. Each source can be switched off, so the evaluation measures what it contributes to the fix.
 
-> **Status:** the final evaluation is running. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method and the exploratory findings; its results tables are pending.
+> **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
-## What the exploratory runs showed
+## Results
 
-- **Private runbooks change the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed the fault correctly and never fixed it. With runbooks it usually did.
-- **Public docs changed nothing.** The agent with documentation search scored the same as the agent without it in every cell.
+The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
+
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+|---|---|---|---|---|
+| Plain | 18/18 | 18/18 | 18/18 | 17/18 |
+| Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
+| Hard | 18/18 | 18/18 | 18/18 | 17/18 |
+
+- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
+- **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
+- **Without the fact, the agent guesses.** It never said it didn't know. It proposed plausible secret names and old region codes, and once tried to rewrite the check that was failing.
+- **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
 - **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
-- **Without the fact, the agent guesses.** It never said it didn't know. It invented a plausible secret name, and once tried to rewrite the check that was failing.
-- **Outdated runbooks are a real risk.** The agent sometimes followed a stale runbook that sat next to the current one.
+- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected.
 
-These come from small runs, some on an earlier model. The case study says which is which.
+Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
 
 ## How it works
 

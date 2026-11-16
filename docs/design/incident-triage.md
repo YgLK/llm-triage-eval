@@ -1,6 +1,6 @@
 # Design: Kubernetes incident triage agent
 
-- **Status:** In progress. M1 to M6 are built; M7 and M8 are open.
+- **Status:** Built. M1 to M8 are done, and the results are in the [case study](../TRIAGE_CASE_STUDY.md).
 - **Author:** Jakub Szpunar
 - **Last updated:** 2026-11-15 (brought in line with the code after M5)
 - **Decisions:** [ADR index](../adr/README.md)
@@ -346,8 +346,8 @@ v1 is 6 to 8 fault templates in about 3 weeks. Estimates are rough.
 | M4 | Hand-written agent loop, structured output, agent trace format | Done |
 | M5 | Runbooks and distractors, runbook index, runbook-dependent and hard scenarios | Done. The hard tier needs a second, harder scenario. |
 | M6 | Context7 tool with cache, one docs-dependent scenario | Done, without the scenario. In a 64-run comparison the docs arm matched the cluster-only arm in every cell. |
-| M7 | Predictions committed, then all arms, repeats and report | Open. Two exploratory full runs exist on the earlier model. |
-| M8 | README, case study and results write-up | Open |
+| M7 | Predictions committed, then all arms, repeats and report | Done. 263 scored runs on unseen seeds; 20 of 23 predictions held. |
+| M8 | README, case study and results write-up | Done |
 
 Fix verification moved ahead of the agent because the headline metric depends on it.
 
