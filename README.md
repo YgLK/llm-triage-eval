@@ -10,7 +10,7 @@ The question it answers: **what does each knowledge source add?** The agent can 
 
 The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (runbooks + docs) |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
 |---|---|---|---|---|
 | Plain | 18/18 | 18/18 | 18/18 | 17/18 |
 | Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
