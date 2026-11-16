@@ -212,7 +212,7 @@ After applying, the harness triggers a rollout restart of the scenario's Deploym
 
 ### Agent
 
-The agent is a hand-written tool-calling loop in `triage/agent.py`. It replaces the LangGraph retrieval pipeline.
+The agent is a hand-written tool-calling loop in `triage/agent.py`. It replaces the LangGraph retrieval pipeline. See [ADR 0005](../adr/0005-hand-written-agent-loop.md).
 
 - **Model:** `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot, pinned to the DeepInfra provider with fallbacks off, at temperature 0 with a 4,000-token output cap per call. `--model` and `--provider` override the defaults.
 - **Budget:** 15 tool calls, stated in the first message.
@@ -407,7 +407,7 @@ This is based on the repository's problem and injector source, read through file
 ## Alternatives considered
 
 - **Run AIOpsLab or ITBench as the evaluation.** Gives comparability with published results, but their scenarios don't separate runbook and docs knowledge, which is this project's main question. Reusing their fault types or reporting on a subset remains an option.
-- **Keep the LangGraph runtime.** Replaced by a hand-written loop. The reasons are not recorded in an ADR yet.
+- **Keep the LangGraph runtime.** Replaced by a hand-written loop, because the loop's exact behavior is what the study measures. [ADR 0005](../adr/0005-hand-written-agent-loop.md).
 - **Diagnosis accuracy as the headline metric.** Rejected: the category is mostly readable from pod status, so it can't separate the arms. [ADR 0004](../adr/0004-injected-faults-as-answer-keys.md).
 - **An MCP server for cluster tools.** Rejected for v1: the Python client gives direct control over output size. Context7 can still be called through MCP.
 - **Re-index public docs and evaluate Q&A.** Rejected: duplicates Context7 with staler data. [ADR 0001](../adr/0001-context7-for-public-docs.md).

@@ -31,7 +31,6 @@ These are stated in the case study and are not planned for version 1.
 
 - App images are pinned by tag, not by digest.
 - The harness does not check for leftover cluster-scoped objects.
-- The hand-written agent loop has no ADR.
 - The provider is pinned by name. DeepInfra serves this model from two endpoint tiers, and the tier is not pinned.
 - The legacy documentation Q&A code is still in `support_graph/`. The triage code uses three small pieces of it.
 
