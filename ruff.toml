@@ -30,7 +30,7 @@ max-complexity = 15
 # Test doubles mimic async APIs; fixtures/metric assertions stay terse.
 "tests/**" = ["ANN", "unused-async", "float-equality-comparison"]
 # Starlette exception handlers are async by contract.
-"support_graph/ui/app.py" = ["unused-async"]
+"llm_triage_eval/ui/app.py" = ["unused-async"]
 
 [lint.flake8-bugbear]
 # FastAPI dependency-injection defaults are evaluated once at registration.
@@ -40,8 +40,8 @@ extend-immutable-calls = ["fastapi.Depends"]
 # Pydantic resolves field annotations at class creation.
 runtime-evaluated-base-classes = [
     "pydantic.BaseModel",
-    "support_graph.config.settings._FrozenModel",
-    "support_graph.ui.models.StrictModel",
+    "llm_triage_eval.config.settings._FrozenModel",
+    "llm_triage_eval.ui.models.StrictModel",
 ]
 # FastAPI resolves route handler annotations at route registration.
 runtime-evaluated-decorators = [

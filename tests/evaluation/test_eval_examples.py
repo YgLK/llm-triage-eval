@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from support_graph.evaluation.eval_examples import (
+from llm_triage_eval.evaluation.eval_examples import (
     VALID_ANSWER_TYPES,
     alias_group_phrases,
     alias_tokens_in_text,

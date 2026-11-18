@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from langsmith.utils import LangSmithError
 
-from support_graph.cli import handlers as cli
-from support_graph.evaluation.contracts import DatasetRef
+from llm_triage_eval.cli import handlers as cli
+from llm_triage_eval.evaluation.contracts import DatasetRef
 
 
 def test_doctor_reports_missing_hosted_configuration(

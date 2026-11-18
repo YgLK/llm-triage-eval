@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from dev_tools import aws_compare, aws_pilot
-from support_graph.config.settings import Settings
-from support_graph.evaluation.metadata import file_sha256, read_git_state
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.evaluation.metadata import file_sha256, read_git_state
 
 _INFERENCE_BUNDLE_FILES = {
     "corpus/pages.jsonl",

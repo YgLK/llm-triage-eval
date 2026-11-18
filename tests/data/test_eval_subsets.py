@@ -2,13 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from support_graph.data.eval_subsets import (
+from llm_triage_eval.data.eval_subsets import (
     build_subset,
     load_subset_jsonl,
     write_subset_jsonl,
 )
-from support_graph.evaluation.eval_examples import build_chunk_index, validate_examples
-from support_graph.evaluation.evaluate import required_point_coverage
+from llm_triage_eval.evaluation.eval_examples import (
+    build_chunk_index,
+    validate_examples,
+)
+from llm_triage_eval.evaluation.evaluate import required_point_coverage
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 

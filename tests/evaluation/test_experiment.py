@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from support_graph.evaluation import experiment
-from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
+from llm_triage_eval.evaluation import experiment
+from llm_triage_eval.evaluation.contracts import DatasetRef, ExperimentSnapshot
 
 
 def _result(

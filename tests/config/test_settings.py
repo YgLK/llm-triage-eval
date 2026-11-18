@@ -2,16 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from support_graph.config.runtime import ConfigValidationError, RuntimeConfig
-from support_graph.config.settings import (
+from llm_triage_eval.config.runtime import ConfigValidationError, RuntimeConfig
+from llm_triage_eval.config.settings import (
     DatasetSettings,
     PathSettings,
     Settings,
     read_dotenv,
     read_settings_toml,
 )
-from support_graph.providers import Provider
-from support_graph.types import Domain
+from llm_triage_eval.providers import Provider
+from llm_triage_eval.types import Domain
 
 
 def _write_settings_toml(

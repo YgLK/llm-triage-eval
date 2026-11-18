@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock
 from uuid import UUID
 
-from support_graph.evaluation.contracts import DatasetRef, FeedbackValue
-from support_graph.evaluation.langsmith_gateway import SdkLangSmithGateway
+from llm_triage_eval.evaluation.contracts import DatasetRef, FeedbackValue
+from llm_triage_eval.evaluation.langsmith_gateway import SdkLangSmithGateway
 
 if TYPE_CHECKING:
     from langsmith import Client
@@ -80,7 +80,7 @@ def test_gateway_normalizes_evaluation_rows(monkeypatch) -> None:
         return FakeEvaluationResults(sdk)
 
     monkeypatch.setattr(
-        "support_graph.evaluation.langsmith_gateway.aevaluate",
+        "llm_triage_eval.evaluation.langsmith_gateway.aevaluate",
         fake_aevaluate,
     )
     gateway = SdkLangSmithGateway(cast("Client", sdk))

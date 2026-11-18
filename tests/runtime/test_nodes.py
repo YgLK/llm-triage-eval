@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from langchain_core.prompts import ChatPromptTemplate
 
-from support_graph.config.runtime import RuntimeConfig
-from support_graph.runtime import nodes
-from support_graph.runtime.llm_policy import LLMCallTimeoutError
-from support_graph.runtime.prompts import PromptSet
-from support_graph.runtime.schemas import GraphState, Runtime, fallback_metadata
+from llm_triage_eval.config.runtime import RuntimeConfig
+from llm_triage_eval.runtime import nodes
+from llm_triage_eval.runtime.llm_policy import LLMCallTimeoutError
+from llm_triage_eval.runtime.prompts import PromptSet
+from llm_triage_eval.runtime.schemas import GraphState, Runtime, fallback_metadata
 
 
 def _prompt_set() -> PromptSet:

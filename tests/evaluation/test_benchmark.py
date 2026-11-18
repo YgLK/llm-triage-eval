@@ -1,4 +1,4 @@
-from support_graph.evaluation.benchmark import (
+from llm_triage_eval.evaluation.benchmark import (
     benchmark_embeddings,
     select_benchmark_records,
 )

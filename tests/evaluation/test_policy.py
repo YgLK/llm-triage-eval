@@ -4,13 +4,13 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
     ExperimentSnapshot,
     FeedbackValue,
 )
-from support_graph.evaluation.policy import (
+from llm_triage_eval.evaluation.policy import (
     MetricPolicy,
     RegressionPolicy,
     compare_experiments,

@@ -1,4 +1,4 @@
-from support_graph.data.chunks import build_chunks
+from llm_triage_eval.data.chunks import build_chunks
 from tests._fixtures import _document, _span
 
 

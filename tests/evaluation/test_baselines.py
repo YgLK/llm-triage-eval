@@ -9,19 +9,19 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from support_graph.evaluation.baselines import (
+from llm_triage_eval.evaluation.baselines import (
     export_baseline,
     find_promoted_baseline,
     promote_baseline,
     verify_baseline_export,
 )
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
     ExperimentSnapshot,
     FeedbackValue,
 )
-from support_graph.evaluation.policy import MetricPolicy, RegressionPolicy
+from llm_triage_eval.evaluation.policy import MetricPolicy, RegressionPolicy
 
 if TYPE_CHECKING:
     from pathlib import Path

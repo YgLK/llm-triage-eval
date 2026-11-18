@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from support_graph.config.settings import read_dotenv, read_settings_toml
+from llm_triage_eval.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
 from triage.agent import ModelAccessError, run_agent
 from triage.docs import DOCS_SCHEMA, default_search

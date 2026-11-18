@@ -7,13 +7,13 @@ from typing import Any
 
 import pytest
 
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
     ExperimentSnapshot,
     FeedbackValue,
 )
-from support_graph.evaluation.variance import (
+from llm_triage_eval.evaluation.variance import (
     RunMetrics,
     bootstrap_mean_ci,
     mean_std,
@@ -54,7 +54,7 @@ def test_variance_study_tags_each_hosted_repetition(monkeypatch, make_settings) 
         return SimpleNamespace(experiment=snapshot)
 
     monkeypatch.setattr(
-        "support_graph.evaluation.variance.run_hosted_evaluation", fake_hosted
+        "llm_triage_eval.evaluation.variance.run_hosted_evaluation", fake_hosted
     )
 
     report = asyncio.run(

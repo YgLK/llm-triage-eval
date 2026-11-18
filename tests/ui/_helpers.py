@@ -6,13 +6,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-from support_graph.artifacts import (
+from llm_triage_eval.artifacts import (
     build_trace_file,
     eval_report_artifacts,
     eval_run_artifacts,
     standalone_run_artifacts,
 )
-from support_graph.runtime.traces import write_trace_event
+from llm_triage_eval.runtime.traces import write_trace_event
 
 RUN_ID = "20260318-143000-kubernetes-smoke"
 SECOND_RUN_ID = "20260317-090000-medicaid-frozen_experiment"

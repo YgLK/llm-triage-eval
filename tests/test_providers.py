@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from support_graph import providers
-from support_graph.types import DatasetSplit, Domain, EvalSubset
+from llm_triage_eval import providers
+from llm_triage_eval.types import DatasetSplit, Domain, EvalSubset
 
 
 def test_shared_enums_expose_supported_values_without_duplicate_constants() -> None:

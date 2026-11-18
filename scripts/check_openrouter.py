@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from support_graph.config.settings import Settings
-from support_graph.providers import (
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.providers import (
     Provider,
     build_chat_model,
     build_embeddings,

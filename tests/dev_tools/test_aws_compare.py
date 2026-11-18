@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_tools import aws_compare, aws_pilot
-from support_graph.config.runtime import RuntimeConfig
+from llm_triage_eval.config.runtime import RuntimeConfig
 
 if TYPE_CHECKING:
     from pathlib import Path

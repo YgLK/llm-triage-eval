@@ -12,8 +12,8 @@ import pytest
 from langchain_core.messages import HumanMessage
 
 from dev_tools import aws_pilot
-from support_graph.config.runtime import RuntimeConfig
-from support_graph.providers import Provider, build_chat_model
+from llm_triage_eval.config.runtime import RuntimeConfig
+from llm_triage_eval.providers import Provider, build_chat_model
 
 _FROZEN_SCHEMA12_SYSTEM_PROMPT = """You answer AWS certification practice questions. Select the best answer using AWS knowledge even when the supplied evidence is incomplete. For multi-select questions, select every applicable choice. Cite only supplied evidence. Return exactly one JSON object, with no prose or code fences, using this schema:
 {"selected_choice_ids":["A"],"rationale":"string","citations":[{"page_id":"string","quote":"verbatim text from that page"}]}

@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from support_graph.artifacts import EVAL_RUN_REQUIRED_FILES, eval_run_artifacts
-from support_graph.evaluation.hosted import run_hosted_evaluation
-from support_graph.evaluation.metadata import GitState
-from support_graph.evaluation.policy import load_policy
-from support_graph.runtime.graph import run_graph_async
-from support_graph.ui.loaders import WorkbenchArtifactLoader
+from llm_triage_eval.artifacts import EVAL_RUN_REQUIRED_FILES, eval_run_artifacts
+from llm_triage_eval.evaluation.hosted import run_hosted_evaluation
+from llm_triage_eval.evaluation.metadata import GitState
+from llm_triage_eval.evaluation.policy import load_policy
+from llm_triage_eval.runtime.graph import run_graph_async
+from llm_triage_eval.ui.loaders import WorkbenchArtifactLoader
 from tests._flow import (
     ABSTAIN_EXAMPLE_ID,
     ANSWER_EXAMPLE_ID,
@@ -28,7 +28,7 @@ from tests._flow import (
 )
 
 if TYPE_CHECKING:
-    from support_graph.evaluation.contracts import HostedEvaluation
+    from llm_triage_eval.evaluation.contracts import HostedEvaluation
 
 EXPECTED_DECISIONS = {
     ANSWER_EXAMPLE_ID: "answer",

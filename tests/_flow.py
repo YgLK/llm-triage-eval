@@ -1,7 +1,7 @@
 """Scripted end-to-end flow fixture: real graph, real eval artifacts, real loader.
 
 ``install_scripted_steps`` replaces only the graph's step functions on
-``support_graph.runtime.graph`` with deterministic per-example scripts, so
+``llm_triage_eval.runtime.graph`` with deterministic per-example scripts, so
 ``run_graph_async`` still exercises the real LangGraph wiring, ``finalize``
 policy, and trace-file writing without credentials, Postgres, or LLMs.
 """
@@ -12,22 +12,22 @@ from dataclasses import replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
     ExperimentSnapshot,
     FeedbackValue,
 )
-from support_graph.runtime import graph
-from support_graph.runtime import nodes as runtime_nodes
-from support_graph.runtime.prompts import resolve_prompt_set
-from support_graph.runtime.schemas import RuntimeResources
+from llm_triage_eval.runtime import graph
+from llm_triage_eval.runtime import nodes as runtime_nodes
+from llm_triage_eval.runtime.prompts import resolve_prompt_set
+from llm_triage_eval.runtime.schemas import RuntimeResources
 from tests._fixtures import _dialogue_turn, _example, _hit
 
 if TYPE_CHECKING:
     import pytest
 
-    from support_graph.runtime.schemas import GraphState, Runtime
+    from llm_triage_eval.runtime.schemas import GraphState, Runtime
 
 POD_CHUNK_ID = "kubernetes::pods-doc::2::sub::0"
 DEPLOY_CHUNK_ID = "kubernetes::deploy-doc::4::sub::0"
@@ -239,7 +239,7 @@ def _flow_module() -> Any:
 
 def install_offline_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip shared resource setup for the scripted hosted flow."""
-    from support_graph.evaluation import hosted
+    from llm_triage_eval.evaluation import hosted
 
     async def fake_resolve(config: Any, **kwargs: Any) -> RuntimeResources:
         return RuntimeResources(

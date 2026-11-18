@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from support_graph.cli import handlers as cli
-from support_graph.cli.parser import CliHandlers, build_parser
+from llm_triage_eval.cli import handlers as cli
+from llm_triage_eval.cli.parser import CliHandlers, build_parser
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from support_graph.cli import handlers as cli
-from support_graph.evaluation import experiment
-from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
+from llm_triage_eval.cli import handlers as cli
+from llm_triage_eval.evaluation import experiment
+from llm_triage_eval.evaluation.contracts import DatasetRef, ExperimentSnapshot
 
 if TYPE_CHECKING:
     from pathlib import Path

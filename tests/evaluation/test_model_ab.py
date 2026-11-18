@@ -5,8 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
-from support_graph.evaluation.model_ab import (
+from llm_triage_eval.evaluation.contracts import DatasetRef, ExperimentSnapshot
+from llm_triage_eval.evaluation.model_ab import (
     fallback_count_for_result,
     run_compatibility_gate_async,
     runtime_error_count_for_result,
@@ -99,7 +99,7 @@ def test_compatibility_gate_uses_tagged_hosted_experiment(
         return SimpleNamespace(experiment=snapshot)
 
     monkeypatch.setattr(
-        "support_graph.evaluation.model_ab.run_hosted_evaluation", fake_hosted
+        "llm_triage_eval.evaluation.model_ab.run_hosted_evaluation", fake_hosted
     )
     result = asyncio.run(
         run_compatibility_gate_async(

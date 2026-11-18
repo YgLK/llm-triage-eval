@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from dev_tools import aws_followup, aws_pilot
-from support_graph.config.runtime import RuntimeConfig
+from llm_triage_eval.config.runtime import RuntimeConfig
 
 
 def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:

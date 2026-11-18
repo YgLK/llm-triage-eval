@@ -36,18 +36,18 @@ dependencies = [
 ]
 
 [project.scripts]
-grounded-support-rag = "support_graph.cli.handlers:main"
+grounded-support-rag = "llm_triage_eval.cli.handlers:main"
 
 [tool.setuptools.packages.find]
-include = ["support_graph*"]
+include = ["llm_triage_eval*"]
 
 [tool.setuptools.package-data]
-"support_graph.ui" = ["templates/**/*.html"]
+"llm_triage_eval.ui" = ["templates/**/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "--cov=support_graph --cov-report=term-missing"
+addopts = "--cov=llm_triage_eval --cov-report=term-missing"
 markers = [
     "integration: tests that require live Postgres and Ollama services",
 ]

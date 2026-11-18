@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from support_graph.evaluation.contracts import DatasetRef
-from support_graph.evaluation.metadata import (
+from llm_triage_eval.evaluation.contracts import DatasetRef
+from llm_triage_eval.evaluation.metadata import (
     GitState,
     build_experiment_metadata,
     file_sha256,

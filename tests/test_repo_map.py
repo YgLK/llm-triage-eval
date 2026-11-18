@@ -7,8 +7,8 @@ import re
 import typing
 from pathlib import Path
 
-from support_graph.cli.handlers import build_parser
-from support_graph.runtime.schemas import GraphStreamEventKind
+from llm_triage_eval.cli.handlers import build_parser
+from llm_triage_eval.runtime.schemas import GraphStreamEventKind
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAP_PATH = REPO_ROOT / "docs" / "MAP.md"

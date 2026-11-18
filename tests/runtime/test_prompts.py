@@ -1,4 +1,4 @@
-from support_graph.runtime.prompts import resolve_prompt_set
+from llm_triage_eval.runtime.prompts import resolve_prompt_set
 
 
 def test_v2_prompts_are_domain_neutral() -> None:

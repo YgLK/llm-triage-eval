@@ -8,20 +8,20 @@ from typing import Any
 
 import pytest
 
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExampleResult,
     ExperimentSnapshot,
     FeedbackValue,
 )
-from support_graph.evaluation.hosted import (
+from llm_triage_eval.evaluation.hosted import (
     build_feedback_evaluator,
     build_hosted_target,
     feedback_from_record,
     run_hosted_evaluation,
 )
-from support_graph.evaluation.metadata import GitState
-from support_graph.evaluation.policy import MetricPolicy, RegressionPolicy
+from llm_triage_eval.evaluation.metadata import GitState
+from llm_triage_eval.evaluation.policy import MetricPolicy, RegressionPolicy
 
 
 def test_hosted_target_uses_and_removes_temporary_trace(make_runtime_config) -> None:

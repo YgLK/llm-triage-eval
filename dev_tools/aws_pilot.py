@@ -36,21 +36,21 @@ from pydantic import (
     model_validator,
 )
 
-from support_graph.config.settings import Settings
-from support_graph.evaluation.metadata import file_sha256, read_git_state
-from support_graph.providers import Provider, build_chat_model, chat_provider
-from support_graph.retrieval.retrieve import (
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.evaluation.metadata import file_sha256, read_git_state
+from llm_triage_eval.providers import Provider, build_chat_model, chat_provider
+from llm_triage_eval.retrieval.retrieve import (
     _normalize_tokens,
     build_keyword_retriever,
     retrieve_chunks,
 )
-from support_graph.runtime.llm_policy import ainvoke_with_retry
+from llm_triage_eval.runtime.llm_policy import ainvoke_with_retry
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from support_graph.config.runtime import RuntimeConfig
-    from support_graph.types import ChunkRecord
+    from llm_triage_eval.config.runtime import RuntimeConfig
+    from llm_triage_eval.types import ChunkRecord
 
 Arm = Literal["no_retrieval", "keyword_text", "manual_text", "manual_text_images"]
 LEGACY_ARMS: tuple[Arm, ...] = ("no_retrieval", "keyword_text")

@@ -9,23 +9,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
-from support_graph.artifacts import (
+from llm_triage_eval.artifacts import (
     build_trace_file,
     eval_run_artifacts,
     project_relative_path,
 )
-from support_graph.data.eval_subsets import write_subset_jsonl
-from support_graph.evaluation import evaluate
-from support_graph.evaluation.hosted import run_hosted_evaluation
-from support_graph.evaluation.metadata import GitState
-from support_graph.evaluation.policy import MetricPolicy, RegressionPolicy
-from support_graph.runtime.graph import run_graph_async
-from support_graph.runtime.traces import write_trace_event
+from llm_triage_eval.data.eval_subsets import write_subset_jsonl
+from llm_triage_eval.evaluation import evaluate
+from llm_triage_eval.evaluation.hosted import run_hosted_evaluation
+from llm_triage_eval.evaluation.metadata import GitState
+from llm_triage_eval.evaluation.policy import MetricPolicy, RegressionPolicy
+from llm_triage_eval.runtime.graph import run_graph_async
+from llm_triage_eval.runtime.traces import write_trace_event
 from tests._fixtures import _citation, _dialogue_turn, _example, _hit
 from tests._flow import ScriptedGateway, hosted_config
 
 if TYPE_CHECKING:
-    from support_graph.types import Example, RequiredPoint
+    from llm_triage_eval.types import Example, RequiredPoint
 
 
 def _regression_policy() -> RegressionPolicy:
@@ -863,10 +863,10 @@ def test_hosted_eval_resolves_runtime_resources_once_for_default_graph(
     make_settings,
     make_runtime_config,
 ) -> None:
-    import support_graph.evaluation.hosted as hosted_module
-    from support_graph.runtime import nodes as runtime_nodes
-    from support_graph.runtime.prompts import resolve_prompt_set
-    from support_graph.runtime.schemas import RuntimeResources
+    import llm_triage_eval.evaluation.hosted as hosted_module
+    from llm_triage_eval.runtime import nodes as runtime_nodes
+    from llm_triage_eval.runtime.prompts import resolve_prompt_set
+    from llm_triage_eval.runtime.schemas import RuntimeResources
     from tests._flow import FLOW_EXAMPLES, install_scripted_steps
 
     settings = make_settings(project_root=tmp_path)
@@ -1718,7 +1718,7 @@ def test_required_point_coverage_pods_unique_ip_address_alias() -> None:
 
 
 def test_rag_eval_fields_public_shape_supports_alias_groups_and_spans() -> None:
-    from support_graph.types import RAGEvalFields, RequiredPoint
+    from llm_triage_eval.types import RAGEvalFields, RequiredPoint
 
     hints = get_type_hints(RAGEvalFields)
     assert RequiredPoint == str | list[str]
@@ -1987,7 +1987,7 @@ def _kube_trace_and_result(
 
 def _load_smoke_examples() -> list[Example]:
     """Load the real Kubernetes smoke rubric from the data directory."""
-    from support_graph.data.eval_subsets import load_subset_jsonl
+    from llm_triage_eval.data.eval_subsets import load_subset_jsonl
 
     repo_root = Path(__file__).resolve().parent.parent.parent
     path = repo_root / "data/eval_subsets/kubernetes/smoke.jsonl"

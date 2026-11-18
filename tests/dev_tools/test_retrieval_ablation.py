@@ -3,7 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from dev_tools.retrieval_ablation import retrieval_ablation
-from support_graph.config.runtime import RuntimeConfig
+from llm_triage_eval.config.runtime import RuntimeConfig
 from tests._fixtures import _example, _hit
 
 

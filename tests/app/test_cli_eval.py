@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from support_graph.cli import handlers as cli
-from support_graph.evaluation.contracts import (
+from llm_triage_eval.cli import handlers as cli
+from llm_triage_eval.evaluation.contracts import (
     DatasetRef,
     ExperimentSnapshot,
     GateResult,

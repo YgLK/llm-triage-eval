@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from support_graph.retrieval import index
+from llm_triage_eval.retrieval import index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHUNK_ARTIFACT = REPO_ROOT / "data" / "derived" / "chunks" / "kubernetes.jsonl"

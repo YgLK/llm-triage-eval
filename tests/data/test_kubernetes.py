@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from support_graph.data.documents import load_documents
-from support_graph.data.kubernetes import (
+from llm_triage_eval.data.documents import load_documents
+from llm_triage_eval.data.kubernetes import (
     KUBERNETES_DOCS_SUBPATH,
     fetch_kubernetes_docs,
     load_kubernetes_documents,

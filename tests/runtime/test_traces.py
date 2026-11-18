@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from support_graph.runtime import traces
+from llm_triage_eval.runtime import traces
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from support_graph.ui.app import create_app
-from support_graph.ui.loaders import WorkbenchArtifactLoader
+from llm_triage_eval.ui.app import create_app
+from llm_triage_eval.ui.loaders import WorkbenchArtifactLoader
 from tests.ui._helpers import (
     EXAMPLE_ID,
     REPORT_ID,

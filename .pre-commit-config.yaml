@@ -31,7 +31,7 @@ repos:
     hooks:
       - id: ty
         name: ty
-        entry: uv run --locked ty check support_graph dev_tools triage scripts tests
+        entry: uv run --locked ty check llm_triage_eval dev_tools triage scripts tests
         language: system
         pass_filenames: false
         always_run: true

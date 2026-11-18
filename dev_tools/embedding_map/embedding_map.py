@@ -19,9 +19,9 @@ import numpy as np
 import psycopg
 from sklearn.decomposition import PCA
 
-from support_graph.config.settings import Settings
-from support_graph.evaluation.evaluate import _prediction_retrieval_ranked_chunks
-from support_graph.retrieval.index import psycopg_connection_string
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.evaluation.evaluate import _prediction_retrieval_ranked_chunks
+from llm_triage_eval.retrieval.index import psycopg_connection_string
 
 
 @dataclass(frozen=True, slots=True)

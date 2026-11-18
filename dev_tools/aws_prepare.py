@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from dev_tools import aws_pilot
-from support_graph.evaluation.metadata import file_sha256
-from support_graph.retrieval.retrieve import QUERY_TOKEN_STOPWORDS, _normalize_tokens
+from llm_triage_eval.evaluation.metadata import file_sha256
+from llm_triage_eval.retrieval.retrieve import QUERY_TOKEN_STOPWORDS, _normalize_tokens
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -16,8 +16,8 @@ from typing import Any
 import yaml
 from langchain_core.documents import Document
 
-from support_graph.config.settings import Settings
-from support_graph.retrieval.retrieve import get_vectorstore
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.retrieval.retrieve import get_vectorstore
 
 RUNBOOK_DIR = Path("runbooks")
 COLLECTION = "triage_runbooks"

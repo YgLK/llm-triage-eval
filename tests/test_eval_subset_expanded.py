@@ -3,8 +3,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from support_graph import providers
-from support_graph.types import EvalSubset
+from llm_triage_eval import providers
+from llm_triage_eval.types import EvalSubset
 
 
 def test_eval_subset_expanded_is_a_known_choice() -> None:

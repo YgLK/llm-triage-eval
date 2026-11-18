@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from support_graph.retrieval import retrieve
+from llm_triage_eval.retrieval import retrieve
 from tests._fixtures import _hit, _query_context
 
 

@@ -10,8 +10,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from support_graph.config.settings import Settings
-from support_graph.evaluation.evaluate import (
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.evaluation.evaluate import (
     doc_recall_at_k,
     graded_mrr_at_k,
     has_rag_eval_fields,
@@ -22,8 +22,8 @@ from support_graph.evaluation.evaluate import (
     precision_at_k,
     span_recall_at_k,
 )
-from support_graph.retrieval.index import load_chunk_records
-from support_graph.retrieval.retrieve import (
+from llm_triage_eval.retrieval.index import load_chunk_records
+from llm_triage_eval.retrieval.retrieve import (
     RetrievalMode,
     build_keyword_retriever,
     build_query,
@@ -31,7 +31,7 @@ from support_graph.retrieval.retrieve import (
     get_vectorstore,
     retrieve_chunks,
 )
-from support_graph.types import (
+from llm_triage_eval.types import (
     DatasetSplit,
     EvalSubset,
     Example,
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-    from support_graph.config.runtime import RuntimeConfig
+    from llm_triage_eval.config.runtime import RuntimeConfig
 
 MODE_ORDER = ("dense_only", "keyword_only", "hybrid_no_rerank", "hybrid_rerank")
 METRIC_KEYS = (

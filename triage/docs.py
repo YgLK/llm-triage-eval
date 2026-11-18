@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from support_graph.config.settings import read_dotenv
+from llm_triage_eval.config.settings import read_dotenv
 
 CACHE_DIR = Path("outputs/dev_tools/triage/docs_cache")
 CONTEXT7_URL = "https://context7.com/api/v2/context"

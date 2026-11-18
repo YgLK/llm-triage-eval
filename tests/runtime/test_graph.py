@@ -5,12 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from support_graph.runtime import graph
-from support_graph.runtime import nodes as runtime_nodes
-from support_graph.runtime.traces import load_trace_events
+from llm_triage_eval.runtime import graph
+from llm_triage_eval.runtime import nodes as runtime_nodes
+from llm_triage_eval.runtime.traces import load_trace_events
 
 if TYPE_CHECKING:
-    from support_graph.runtime.schemas import GraphStreamEvent
+    from llm_triage_eval.runtime.schemas import GraphStreamEvent
 
 
 def test_run_graph_emits_ranked_and_expanded_chunk_lists(

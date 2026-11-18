@@ -7,15 +7,15 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 
 | Task | Code | Representative test | Verify command |
 | --- | --- | --- | --- |
-| CLI command | `support_graph/cli/parser.py` + `support_graph/cli/handlers.py` | `tests/app/test_cli_doctor.py` | `uv run pytest tests/app -q` |
-| Corpus fetch & data prep | `support_graph/data/kubernetes.py` + `support_graph/data/chunks.py` | `tests/data/test_kubernetes.py` | `uv run pytest tests/data -q` |
-| Indexing & retrieval | `support_graph/retrieval/index.py` + `support_graph/retrieval/retrieve.py` | `tests/retrieval/test_retrieve.py` | `uv run pytest tests/retrieval -q` |
-| Graph nodes & stream events | `support_graph/runtime/graph.py` + `support_graph/runtime/nodes.py` + `support_graph/runtime/schemas.py` | `tests/runtime/test_graph.py` | `uv run pytest tests/runtime -q` |
-| Prompts | `support_graph/runtime/prompts.py` | `tests/runtime/test_prompts.py` | `uv run pytest tests/runtime/test_prompts.py -q` |
-| Providers & config | `support_graph/providers.py` + `support_graph/config/runtime.py` | `tests/config/test_runtime.py` | `uv run pytest tests/config -q` |
-| Evaluation metrics & runs | `support_graph/evaluation/evaluate.py` | `tests/evaluation/test_evaluate.py` | `uv run pytest tests/evaluation -q` |
-| Baselines & regression policy | `support_graph/evaluation/baselines.py` + `support_graph/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
-| UI workbench | `support_graph/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
+| CLI command | `llm_triage_eval/cli/parser.py` + `llm_triage_eval/cli/handlers.py` | `tests/app/test_cli_doctor.py` | `uv run pytest tests/app -q` |
+| Corpus fetch & data prep | `llm_triage_eval/data/kubernetes.py` + `llm_triage_eval/data/chunks.py` | `tests/data/test_kubernetes.py` | `uv run pytest tests/data -q` |
+| Indexing & retrieval | `llm_triage_eval/retrieval/index.py` + `llm_triage_eval/retrieval/retrieve.py` | `tests/retrieval/test_retrieve.py` | `uv run pytest tests/retrieval -q` |
+| Graph nodes & stream events | `llm_triage_eval/runtime/graph.py` + `llm_triage_eval/runtime/nodes.py` + `llm_triage_eval/runtime/schemas.py` | `tests/runtime/test_graph.py` | `uv run pytest tests/runtime -q` |
+| Prompts | `llm_triage_eval/runtime/prompts.py` | `tests/runtime/test_prompts.py` | `uv run pytest tests/runtime/test_prompts.py -q` |
+| Providers & config | `llm_triage_eval/providers.py` + `llm_triage_eval/config/runtime.py` | `tests/config/test_runtime.py` | `uv run pytest tests/config -q` |
+| Evaluation metrics & runs | `llm_triage_eval/evaluation/evaluate.py` | `tests/evaluation/test_evaluate.py` | `uv run pytest tests/evaluation -q` |
+| Baselines & regression policy | `llm_triage_eval/evaluation/baselines.py` + `llm_triage_eval/evaluation/policy.py` | `tests/evaluation/test_policy.py` | `uv run pytest tests/evaluation/test_baselines.py tests/evaluation/test_policy.py -q` |
+| UI workbench | `llm_triage_eval/ui/` | `tests/ui/` | `uv run pytest tests/ui -q` |
 | Dev tools | `dev_tools/` | `tests/dev_tools/` | `uv run pytest tests/dev_tools -q` |
 | Incident triage harness (scenario templates, checks, cluster lifecycle, run report) | `triage/harness.py`, `triage/scenario.py`, `triage/checks.py`, `triage/cluster.py`, `scenarios/` | `tests/triage/test_scenario.py`, `tests/triage/test_checks.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | Incident triage fix verification (patch validation, apply, global invariants) | `triage/fix.py` | `tests/triage/test_fix.py` | `uv run pytest tests/triage/test_fix.py -q` |
@@ -27,7 +27,7 @@ that the paths, CLI command names, and event kinds listed here stay accurate.
 | Incident triage agent (hand-written loop, read-only cluster tools) | `triage/agent.py`, `triage/tools.py` | `tests/triage/test_agent.py`, `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | AWS slide experiment | `dev_tools/aws_prepare.py`, `dev_tools/aws_pilot.py`, `dev_tools/aws_compare.py`, `dev_tools/aws_followup.py` | `tests/dev_tools/test_aws_prepare.py`, `tests/dev_tools/test_aws_pilot.py`, `tests/dev_tools/test_aws_compare.py`, `tests/dev_tools/test_aws_followup.py` | `uv run pytest tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_compare.py tests/dev_tools/test_aws_followup.py tests/test_repo_map.py -q` |
 | Reproduce a full flow offline | `tests/_flow.py` | `tests/evaluation/test_flow.py` | `uv run pytest tests/evaluation/test_flow.py -q` |
-| Hosted eval run artifacts & gate | `support_graph/evaluation/hosted.py` + `support_graph/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
+| Hosted eval run artifacts & gate | `llm_triage_eval/evaluation/hosted.py` + `llm_triage_eval/evaluation/evaluate.py` (`write_eval_run`) | `tests/evaluation/test_flow.py` + `tests/evaluation/test_hosted.py` | `uv run pytest tests/evaluation/test_flow.py tests/evaluation/test_hosted.py -q` |
 
 To inspect the flow artifacts on disk, run
 `uv run pytest tests/evaluation/test_flow.py --basetemp=outputs/tmp-flow` and open
@@ -52,8 +52,8 @@ completed experiment to baseline with
 
 ## CLI commands
 
-Subcommands registered in `support_graph/cli/parser.py` (`build_parser`);
-handlers live in `support_graph/cli/handlers.py`.
+Subcommands registered in `llm_triage_eval/cli/parser.py` (`build_parser`);
+handlers live in `llm_triage_eval/cli/handlers.py`.
 
 - `fetch-kubernetes-docs` -> `_fetch_kubernetes_docs`: snapshot Kubernetes docs into raw/kubernetes/ (gitignored)
 - `build-chunks` -> `_build_chunks`: build section-aware chunks
@@ -91,23 +91,23 @@ handlers live in `support_graph/cli/handlers.py`.
 
 ## Graph stream events
 
-`GraphStreamEventKind` values in `support_graph/runtime/schemas.py`.
+`GraphStreamEventKind` values in `llm_triage_eval/runtime/schemas.py`.
 
-- `query_ready` -> `prepare_query_node` in `support_graph/runtime/graph.py`
-- `query_refined` -> `refine_query_node` in `support_graph/runtime/graph.py`
-- `retrieval_complete` -> `retrieve_docs_node` in `support_graph/runtime/graph.py`
-- `evidence_graded` -> `grade_evidence_node` in `support_graph/runtime/graph.py`
-- `response_started` -> `_response_started_event` in `support_graph/runtime/nodes.py`
-- `response_delta` -> `_emit_buffered_response_preview` / `_emit_streaming_answer_preview` in `support_graph/runtime/nodes.py`
-- `response_completed` -> `finalize_node` in `support_graph/runtime/graph.py`
-- `fallback` -> `_emit_fallback_event` in `support_graph/runtime/graph.py`
-- `error` -> `astream_graph_events` in `support_graph/runtime/graph.py`
+- `query_ready` -> `prepare_query_node` in `llm_triage_eval/runtime/graph.py`
+- `query_refined` -> `refine_query_node` in `llm_triage_eval/runtime/graph.py`
+- `retrieval_complete` -> `retrieve_docs_node` in `llm_triage_eval/runtime/graph.py`
+- `evidence_graded` -> `grade_evidence_node` in `llm_triage_eval/runtime/graph.py`
+- `response_started` -> `_response_started_event` in `llm_triage_eval/runtime/nodes.py`
+- `response_delta` -> `_emit_buffered_response_preview` / `_emit_streaming_answer_preview` in `llm_triage_eval/runtime/nodes.py`
+- `response_completed` -> `finalize_node` in `llm_triage_eval/runtime/graph.py`
+- `fallback` -> `_emit_fallback_event` in `llm_triage_eval/runtime/graph.py`
+- `error` -> `astream_graph_events` in `llm_triage_eval/runtime/graph.py`
 
 ## Canonical examples
 
-- CLI command: `doctor` — `_register_doctor` in `support_graph/cli/parser.py`, `_doctor` in `support_graph/cli/handlers.py`, tested by `tests/app/test_cli_doctor.py`
-- Graph event: `retrieval_complete` — `RetrievalCompleteEvent` in `support_graph/runtime/schemas.py`, emitted by `retrieve_docs_node` in `support_graph/runtime/graph.py`, tested by `tests/runtime/test_graph.py`
-- Eval metric: `doc_recall_at_k` in `support_graph/evaluation/evaluate.py`, tested by `tests/evaluation/test_evaluate.py`
+- CLI command: `doctor` — `_register_doctor` in `llm_triage_eval/cli/parser.py`, `_doctor` in `llm_triage_eval/cli/handlers.py`, tested by `tests/app/test_cli_doctor.py`
+- Graph event: `retrieval_complete` — `RetrievalCompleteEvent` in `llm_triage_eval/runtime/schemas.py`, emitted by `retrieve_docs_node` in `llm_triage_eval/runtime/graph.py`, tested by `tests/runtime/test_graph.py`
+- Eval metric: `doc_recall_at_k` in `llm_triage_eval/evaluation/evaluate.py`, tested by `tests/evaluation/test_evaluate.py`
 
 ## Verify
 

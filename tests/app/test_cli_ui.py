@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from support_graph.cli import handlers as cli
+from llm_triage_eval.cli import handlers as cli
 
 
 def test_ui_cli_serves_workbench_with_local_defaults(
@@ -19,7 +19,7 @@ def test_ui_cli_serves_workbench_with_local_defaults(
 
     import uvicorn
 
-    import support_graph.ui as ui
+    import llm_triage_eval.ui as ui
 
     monkeypatch.setattr(
         ui, "build_loader", lambda settings=None: "fake-loader", raising=False

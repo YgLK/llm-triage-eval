@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from support_graph.evaluation.contracts import DatasetRef, ExperimentSnapshot
-from support_graph.evaluation.datasets import (
+from llm_triage_eval.evaluation.contracts import DatasetRef, ExperimentSnapshot
+from llm_triage_eval.evaluation.datasets import (
     dataset_name,
     dataset_sha256,
     publish_dataset,

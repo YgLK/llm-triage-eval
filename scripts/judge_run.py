@@ -6,9 +6,9 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from support_graph.config.settings import Settings
-from support_graph.evaluation.judge import RAGJudge
-from support_graph.logging_utils import get_logger
+from llm_triage_eval.config.settings import Settings
+from llm_triage_eval.evaluation.judge import RAGJudge
+from llm_triage_eval.logging_utils import get_logger
 
 logger = get_logger(__name__)
 

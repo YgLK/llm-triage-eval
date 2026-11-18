@@ -7,14 +7,14 @@ from typing import Any
 
 import pytest
 
-from support_graph.config.runtime import (
+from llm_triage_eval.config.runtime import (
     ConfigValidationError,
     RuntimeConfig,
     RuntimeExperimentOverrides,
     apply_runtime_experiment_overrides,
 )
-from support_graph.providers import Provider
-from support_graph.types import Domain, parse_domain
+from llm_triage_eval.providers import Provider
+from llm_triage_eval.types import Domain, parse_domain
 
 DEFAULT_POSTGRES_DSN = "postgresql://postgres:postgres@localhost:5432/support_graph"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
