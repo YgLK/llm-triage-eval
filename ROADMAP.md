@@ -34,7 +34,7 @@ These are stated in the case study and are not planned for version 1.
 - One M7 run is invalid because of a validator crash, fixed after the run. It was not repeated.
 - The harness does not check for leftover cluster-scoped objects.
 - The provider is pinned by name. DeepInfra serves this model from two endpoint tiers, and the tier is not pinned.
-- The legacy documentation Q&A code is still in `support_graph/`. The triage code uses three small pieces of it.
+- The legacy documentation Q&A code is still in `llm_triage_eval/`. The triage code uses three small pieces of it.
 
 ## Version 2 candidates
 

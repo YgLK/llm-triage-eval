@@ -1,12 +1,12 @@
 # CLI Handlers
 
-Active source-of-truth for how `grounded-support-rag` commands dispatch into the
+Active source-of-truth for how `llm-triage-eval` commands dispatch into the
 application. This is operational CLI documentation, not a Kubernetes baseline or
 eval finding.
 
 ## Dispatch
 
-Global arguments are declared in `support_graph/cli/parser.py`:
+Global arguments are declared in `llm_triage_eval/cli/parser.py`:
 
 - `--config-file`: optional settings TOML
 - `--secrets-file`: optional `.env` secrets file
@@ -15,7 +15,7 @@ Subcommands are registered by `build_parser(handlers)`. The parser does not
 import command implementations directly; it receives a `CliHandlers` callback
 bundle and stores the selected callback on `args.func`.
 
-`support_graph/cli/handlers.py::main` is the runtime entrypoint:
+`llm_triage_eval/cli/handlers.py::main` is the runtime entrypoint:
 
 1. Build the parser.
 2. Parse global args and the selected subcommand.
@@ -32,7 +32,7 @@ sequenceDiagram
     participant Domain as domain/config/artifacts/providers
     participant Terminal as terminal output
 
-    User->>Parser: grounded-support-rag ... <command>
+    User->>Parser: llm-triage-eval ... <command>
     Parser->>Setup: parse args, resolve args.func
     Setup->>Setup: load Settings, configure logging
     Setup->>Handler: args.func(args)
@@ -213,7 +213,7 @@ Exit codes are `0` for passed, `1` for regressed, and `2` for invalid. A complet
 ### `ui`
 
 - For: serve the local SupportGraph Workbench.
-- Call path: `_serve_ui` -> `Settings.load` -> `support_graph.ui.create_app(build_loader(settings))` -> `uvicorn.run`.
+- Call path: `_serve_ui` -> `Settings.load` -> `llm_triage_eval.ui.create_app(build_loader(settings))` -> `uvicorn.run`.
 - Reads: local settings and existing run/eval/report/trace artifacts through the UI loader.
 - Writes: no CLI artifacts directly; live UI actions may create standalone run artifacts.
 - Use when: browsing runs, evals, reports, traces, and live examples in a local web UI.

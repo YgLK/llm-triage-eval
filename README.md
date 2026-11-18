@@ -1,4 +1,4 @@
-# SupportGraph
+# LLM Triage Eval
 
 An evaluation harness for a Kubernetes incident triage agent. It injects a known fault into a local cluster, lets an agent investigate with read-only tools, applies the fix the agent proposes, and checks whether the cluster recovered.
 
@@ -67,7 +67,7 @@ Three design choices carry most of the weight:
 | `docs/design/m7-predictions.md` | Predictions committed before the final run. |
 | `wiki/supportgraph/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
 | `docs/MAP.md` | Where to change what, kept in sync by a test. |
-| `support_graph/`, `dev_tools/` | The earlier documentation Q&A project and the AWS experiment tools. See Background. |
+| `llm_triage_eval/`, `dev_tools/` | The earlier documentation Q&A project and the AWS experiment tools. See Background. |
 
 ## Run it
 
@@ -108,14 +108,14 @@ uv run pytest tests/triage -q
 
 ## Background
 
-This repository started as a retrieval-augmented assistant that answered questions from Kubernetes documentation. Two measurements ended that design:
+This repository started as a retrieval-augmented assistant called SupportGraph that answered questions from Kubernetes documentation, and the triage harness grew out of it. Two measurements ended that design:
 
 - In the [AWS study-assistant experiment](docs/AWS_CASE_STUDY.md), retrieved course slides did not improve answers. The model already knew the material.
 - A check on recent Kubernetes releases showed the model inventing feature gate names it didn't know, while the project's own pinned index was too stale to help and an off-the-shelf docs tool already did the job.
 
 The conclusion was that an own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 
-The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code is still in `support_graph/`, and its final state is tagged `v0-rag-qa`.
+The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code is still in `llm_triage_eval/`, and its final state is tagged `v0-rag-qa`.
 
 ## Limits
 

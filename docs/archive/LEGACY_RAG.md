@@ -1,8 +1,8 @@
 # SupportGraph: the documentation Q&A project (legacy)
 
-> This describes the project as it was before the incident triage redesign. The code is still in `support_graph/` and its final state is tagged `v0-rag-qa`. The current project is described in the [README](../../README.md).
+> This describes the project as it was before the incident triage redesign. The code is still in the repository, now in `llm_triage_eval/` after the rename to LLM Triage Eval, and its final state is tagged `v0-rag-qa`. The commands below use the current names; at that tag, use the `grounded-support-rag` CLI, `support_graph.toml` and the `SUPPORT_GRAPH_` variables instead. The current project is described in the [README](../../README.md).
 
-SupportGraph is a local-first, evaluation-first RAG assistant for grounded Kubernetes troubleshooting. It turns a pinned `kubernetes/website` docs snapshot into indexed evidence, runs a LangGraph pipeline that retrieves and grades relevant context for each user turn, and returns grounded answers with citations, traces, and reproducible offline evaluation artifacts for debugging and model comparison. The CLI is `grounded-support-rag`.
+SupportGraph is a local-first, evaluation-first RAG assistant for grounded Kubernetes troubleshooting. It turns a pinned `kubernetes/website` docs snapshot into indexed evidence, runs a LangGraph pipeline that retrieves and grades relevant context for each user turn, and returns grounded answers with citations, traces, and reproducible offline evaluation artifacts for debugging and model comparison. The CLI was `grounded-support-rag` and is now `llm-triage-eval`.
 
 The system is a production-shaped modular monolith, not a production-ready SaaS: it is built to demonstrate a defensible LLM systems story (retrieval, grounding, evaluation, observability) without the auth, tenancy, retention, and SLO machinery real production traffic would require.
 
@@ -79,27 +79,27 @@ For a fresh checkout, create local config files. If these files already exist, e
 ```bash
 uv sync --locked --dev
 cp .env.example .env
-cp support_graph.kubernetes.toml support_graph.toml
+cp llm_triage_eval.kubernetes.toml llm_triage_eval.toml
 docker compose up -d postgres
 ```
 
 Required local config:
 
-- `.env`: set `SUPPORT_GRAPH_POSTGRES_DSN`
-- `.env`: if using OpenRouter for chat or embeddings, set `SUPPORT_GRAPH_OPENROUTER_API_KEY`
+- `.env`: set `LLM_TRIAGE_EVAL_POSTGRES_DSN`
+- `.env`: if using OpenRouter for chat or embeddings, set `LLM_TRIAGE_EVAL_OPENROUTER_API_KEY`
 - `.env`: set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT` for evaluation and `doctor`
-- `support_graph.toml`: choose provider combination under `[runtime]`
+- `llm_triage_eval.toml`: choose provider combination under `[runtime]`
 
-Use `support_graph.toml` throughout the demo. The committed Kubernetes config disables tracing; the `.env` setting above overrides it. LangSmith is required for evaluation even with local model providers. The general-purpose `support_graph.toml.example` is an alternative starting point with different model and prompt defaults.
+Use `llm_triage_eval.toml` throughout the demo. The committed Kubernetes config disables tracing; the `.env` setting above overrides it. LangSmith is required for evaluation even with local model providers. The general-purpose `llm_triage_eval.toml.example` is an alternative starting point with different model and prompt defaults.
 
 Build the corpus and index in a fresh environment:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml fetch-kubernetes-docs --ref 7ff168ffa18eb581d9cf0cbfb959f81dae6d78fd --output raw/kubernetes/current
-uv run --locked grounded-support-rag --config-file support_graph.toml build-chunks --domain kubernetes
-uv run --locked grounded-support-rag --config-file support_graph.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/smoke.jsonl
-uv run --locked grounded-support-rag --config-file support_graph.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/expanded.jsonl
-uv run --locked grounded-support-rag --config-file support_graph.toml index-docs --domain kubernetes
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml fetch-kubernetes-docs --ref 7ff168ffa18eb581d9cf0cbfb959f81dae6d78fd --output raw/kubernetes/current
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml build-chunks --domain kubernetes
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/smoke.jsonl
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml validate-eval-examples --domain kubernetes --examples-file data/eval_subsets/kubernetes/expanded.jsonl
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml index-docs --domain kubernetes
 ```
 
 If the corpus already exists, inspect `raw/kubernetes/current/manifest.json` before reusing it. `--replace` deletes the existing corpus and is not part of the default setup. Indexing calls the embedding provider.
@@ -125,8 +125,8 @@ Compare the selected collection's count with the chunk JSONL. These Docker comma
 Check hosted dataset access, then run smoke evaluation:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml doctor --domain kubernetes --subset smoke
-uv run --locked grounded-support-rag --config-file support_graph.toml eval --domain kubernetes --subset smoke
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml doctor --domain kubernetes --subset smoke
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml eval --domain kubernetes --subset smoke
 ```
 
 `doctor` checks LangSmith connectivity, dataset, and baseline access without model calls or dataset writes. It does not check corpus files, chunks, or pgvector. A missing dataset is expected before the first eval publishes it. `State: ready` means the dataset exists and can still accompany `Promoted baseline: missing`.
@@ -136,8 +136,8 @@ Evaluation calls model providers and writes a hosted experiment plus local artif
 For the initial baseline, run from a clean Git checkout. Review the experiment, `summary.md`, failures, and traces. If execution and feedback are complete and the only gate reason is `No promoted baseline for dataset`, promote that reviewed experiment. Substitute its experiment ID, not the local run ID:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml baseline-promote --experiment-id <experiment-id> --reason "Initial reviewed smoke baseline"
-uv run --locked grounded-support-rag --config-file support_graph.toml eval --domain kubernetes --subset smoke
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml baseline-promote --experiment-id <experiment-id> --reason "Initial reviewed smoke baseline"
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml eval --domain kubernetes --subset smoke
 ```
 
 Promotion records the baseline for that exact dataset and writes a verified evidence ZIP under `outputs/baselines/`. It requires a completed experiment, required feedback, and clean Git metadata. Review later regressions rather than promoting them automatically. Expanded evaluation needs its own baseline because its dataset differs.
@@ -145,9 +145,9 @@ Promotion records the baseline for that exact dataset and writes a verified evid
 `eval` prints a run-directory path such as `outputs/evals/runs/<run-id>`. Use its final path segment as `--run-id` for inspection, then open the workbench:
 
 ```bash
-uv run --locked grounded-support-rag --config-file support_graph.toml review-failures --run-id <run-id>
-uv run --locked grounded-support-rag --config-file support_graph.toml trace-show --run-id <run-id> --example-id <example-id>
-uv run --locked grounded-support-rag --config-file support_graph.toml ui --host 127.0.0.1 --port 8008
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml review-failures --run-id <run-id>
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml trace-show --run-id <run-id> --example-id <example-id>
+uv run --locked llm-triage-eval --config-file llm_triage_eval.toml ui --host 127.0.0.1 --port 8008
 ```
 
 Open `http://127.0.0.1:8008` and inspect the new eval, one example, its trace, and the summary. Existing artifacts can be browsed without running another evaluation.

@@ -8,7 +8,7 @@
 
 ## Summary
 
-SupportGraph becomes an evaluation-first study of an agent that diagnoses broken Kubernetes workloads. A harness injects a known fault into a local cluster. The agent investigates with read-only cluster tools, team runbooks and current public docs, then returns a structured diagnosis and a proposed fix. The harness applies the fix and checks the outcome, so every run is scored automatically. Each knowledge source can be switched off, so the evaluation measures whether it changes the fix the agent proposes.
+The project becomes an evaluation-first study of an agent that diagnoses broken Kubernetes workloads. A harness injects a known fault into a local cluster. The agent investigates with read-only cluster tools, team runbooks and current public docs, then returns a structured diagnosis and a proposed fix. The harness applies the fix and checks the outcome, so every run is scored automatically. Each knowledge source can be switched off, so the evaluation measures whether it changes the fix the agent proposes.
 
 ## Background
 

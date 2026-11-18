@@ -1,4 +1,4 @@
-"""SupportGraph package."""
+"""LLM Triage Eval package, holding the legacy SupportGraph RAG code."""
 
 __all__ = ["__version__"]
 
