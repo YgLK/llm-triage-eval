@@ -775,10 +775,10 @@ def main() -> int:
         print("no scenarios matched")
         return 2
     secrets = read_dotenv(Path(".env"))
-    runtime = read_settings_toml(Path("support_graph.toml"))["runtime"]
+    runtime = read_settings_toml(Path("llm_triage_eval.toml"))["runtime"]
     config = ModelConfig(
         model=args.model,
-        api_key=secrets["SUPPORT_GRAPH_OPENROUTER_API_KEY"],
+        api_key=secrets["LLM_TRIAGE_EVAL_OPENROUTER_API_KEY"],
         base_url=runtime["openrouter_base_url"],
         provider=args.provider,
         budget_warning_at=args.budget_warning_at,

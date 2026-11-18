@@ -538,7 +538,7 @@ def test_run_gate_rejects_drifted_config_before_provider_call(
     key = _answer_key(tmp_path / "answer-key.jsonl")
     protocol = _protocol(tmp_path, pilot, history, key)
     secrets = tmp_path / ".env"
-    secrets.write_text('SUPPORT_GRAPH_OPENROUTER_API_KEY="fake-key"\n')
+    secrets.write_text('LLM_TRIAGE_EVAL_OPENROUTER_API_KEY="fake-key"\n')
     output_dir = tmp_path / "bound-run"
 
     called: list[str] = []

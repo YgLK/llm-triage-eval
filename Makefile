@@ -1,6 +1,6 @@
 SHELL := /bin/zsh
 
-CONFIG_FILE ?= support_graph.toml
+CONFIG_FILE ?= llm_triage_eval.toml
 SECRETS_FILE ?= .env
 DOMAIN ?= kubernetes
 SUBSET ?= smoke

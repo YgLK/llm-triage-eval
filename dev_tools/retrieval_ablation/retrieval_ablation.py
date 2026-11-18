@@ -444,7 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run retrieval ablation diagnostics.")
     subparsers = parser.add_subparsers(dest="command", required=True)
     run_parser = subparsers.add_parser("run", help="Run retrieval ablation.")
-    run_parser.add_argument("--config-file", default="support_graph.kubernetes.toml")
+    run_parser.add_argument("--config-file", default="llm_triage_eval.kubernetes.toml")
     run_parser.add_argument("--secrets-file", default=None)
     run_parser.add_argument("--domain", default="kubernetes")
     run_parser.add_argument("--split", default=DatasetSplit.VALIDATION)

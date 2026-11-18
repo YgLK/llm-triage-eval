@@ -46,13 +46,14 @@ def test_run_checks_requires_openrouter_configuration() -> None:
     else:
         raise AssertionError("Expected ValueError")
 
-    assert 'support_graph.toml: runtime.chat_provider_type = "openrouter"' in message
+    assert 'llm_triage_eval.toml: runtime.chat_provider_type = "openrouter"' in message
     assert (
-        'support_graph.toml: runtime.embedding_provider_type = "openrouter"' in message
+        'llm_triage_eval.toml: runtime.embedding_provider_type = "openrouter"'
+        in message
     )
-    assert ".env: SUPPORT_GRAPH_OPENROUTER_API_KEY" in message
-    assert "support_graph.toml: runtime.chat_model" in message
-    assert "support_graph.toml: runtime.embedding_model" in message
+    assert ".env: LLM_TRIAGE_EVAL_OPENROUTER_API_KEY" in message
+    assert "llm_triage_eval.toml: runtime.chat_model" in message
+    assert "llm_triage_eval.toml: runtime.embedding_model" in message
 
 
 def test_run_checks_calls_chat_and_embeddings(monkeypatch) -> None:

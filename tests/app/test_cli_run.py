@@ -22,8 +22,8 @@ def test_run_cli_reports_missing_config_and_next_step(
         classmethod(
             lambda cls, config_file=None, secrets_file=None: make_settings(
                 missing_fields=[
-                    ".env: SUPPORT_GRAPH_POSTGRES_DSN",
-                    "support_graph.toml: runtime.chat_model",
+                    ".env: LLM_TRIAGE_EVAL_POSTGRES_DSN",
+                    "llm_triage_eval.toml: runtime.chat_model",
                 ]
             )
         ),
@@ -388,7 +388,7 @@ def test_main_writes_command_logs_to_file(
 ) -> None:
     settings = make_settings(
         project_root=tmp_path,
-        missing_fields=[".env: SUPPORT_GRAPH_POSTGRES_DSN"],
+        missing_fields=[".env: LLM_TRIAGE_EVAL_POSTGRES_DSN"],
     )
 
     monkeypatch.setattr(

@@ -677,7 +677,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     def add_export_args(target: argparse.ArgumentParser) -> None:
-        target.add_argument("--config-file", default="support_graph.kubernetes.toml")
+        target.add_argument("--config-file", default="llm_triage_eval.kubernetes.toml")
         target.add_argument("--secrets-file", default=None)
         target.add_argument("--domain", default="kubernetes")
         target.add_argument("--sample-size", type=int, default=None)

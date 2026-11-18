@@ -7,7 +7,7 @@ This does not run answer generation or LLM judging.
 
 ```bash
 uv run python -m dev_tools.retrieval_ablation.retrieval_ablation run \
-  --config-file support_graph.kubernetes.toml \
+  --config-file llm_triage_eval.kubernetes.toml \
   --domain kubernetes \
   --subset smoke
 ```
@@ -16,7 +16,7 @@ Useful variants:
 
 ```bash
 uv run python -m dev_tools.retrieval_ablation.retrieval_ablation run \
-  --config-file support_graph.kubernetes.toml \
+  --config-file llm_triage_eval.kubernetes.toml \
   --domain kubernetes \
   --subset smoke \
   --top-k 10 \

@@ -1582,7 +1582,7 @@ def _validate_chat_config(config: RuntimeConfig) -> None:
     if not config.chat_model:
         raise ValueError("Missing chat_model for AWS pilot.")
     if provider is Provider.OPENROUTER and not config.openrouter_api_key:
-        raise ValueError("Missing SUPPORT_GRAPH_OPENROUTER_API_KEY for AWS pilot.")
+        raise ValueError("Missing LLM_TRIAGE_EVAL_OPENROUTER_API_KEY for AWS pilot.")
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -1618,7 +1618,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run or score the local AWS pilot.")
     subparsers = parser.add_subparsers(dest="command", required=True)
     run = subparsers.add_parser("run", help="Run a prepared AWS pilot experiment.")
-    run.add_argument("--config-file", default="support_graph.toml")
+    run.add_argument("--config-file", default="llm_triage_eval.toml")
     run.add_argument("--pilot-dir", default="raw/aws/pilot/v1")
     run.add_argument("--secrets-file", default=None)
     run.add_argument("--output-dir", default=None)

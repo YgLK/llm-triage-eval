@@ -69,20 +69,22 @@ def _missing_openrouter_fields(
 ) -> list[str]:
     missing: list[str] = []
     if check_chat and chat_provider(settings.runtime) is not Provider.OPENROUTER:
-        missing.append('support_graph.toml: runtime.chat_provider_type = "openrouter"')
+        missing.append(
+            'llm_triage_eval.toml: runtime.chat_provider_type = "openrouter"'
+        )
     if (
         check_embeddings
         and embedding_provider(settings.runtime) is not Provider.OPENROUTER
     ):
         missing.append(
-            'support_graph.toml: runtime.embedding_provider_type = "openrouter"'
+            'llm_triage_eval.toml: runtime.embedding_provider_type = "openrouter"'
         )
     if (check_chat or check_embeddings) and not settings.runtime.openrouter_api_key:
-        missing.append(".env: SUPPORT_GRAPH_OPENROUTER_API_KEY")
+        missing.append(".env: LLM_TRIAGE_EVAL_OPENROUTER_API_KEY")
     if check_chat and not settings.runtime.chat_model:
-        missing.append("support_graph.toml: runtime.chat_model")
+        missing.append("llm_triage_eval.toml: runtime.chat_model")
     if check_embeddings and not settings.runtime.embedding_model:
-        missing.append("support_graph.toml: runtime.embedding_model")
+        missing.append("llm_triage_eval.toml: runtime.embedding_model")
     return missing
 
 

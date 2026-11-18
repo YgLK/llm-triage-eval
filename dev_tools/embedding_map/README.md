@@ -18,7 +18,7 @@ required points, and failure labels.
 
 ```bash
 uv run python -m dev_tools.embedding_map.embedding_map run \
-  --config-file support_graph.kubernetes.toml \
+  --config-file llm_triage_eval.kubernetes.toml \
   --domain kubernetes
 ```
 
@@ -26,7 +26,7 @@ With an eval overlay:
 
 ```bash
 uv run python -m dev_tools.embedding_map.embedding_map run \
-  --config-file support_graph.kubernetes.toml \
+  --config-file llm_triage_eval.kubernetes.toml \
   --domain kubernetes \
   --eval-run-id 20260629-002315-kubernetes-smoke \
   --color-by overlay_status
@@ -36,7 +36,7 @@ Step-by-step:
 
 ```bash
 uv run python dev_tools/embedding_map/export_embeddings.py \
-  --config-file support_graph.kubernetes.toml \
+  --config-file llm_triage_eval.kubernetes.toml \
   --domain kubernetes \
   --output-dir outputs/dev_tools/embedding_map/manual
 
@@ -49,7 +49,7 @@ uv run python dev_tools/embedding_map/plot_embeddings.py \
 
 ## Inputs
 
-- `--config-file`: defaults to `support_graph.kubernetes.toml`.
+- `--config-file`: defaults to `llm_triage_eval.kubernetes.toml`.
 - `--domain`: defaults to `kubernetes`.
 - `--sample-size`: optional deterministic even sample.
 - `--doc-prefix`: optional repeatable filter for `doc_id` prefixes.

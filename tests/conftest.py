@@ -75,7 +75,7 @@ def make_settings(repo_root: Path):
         payload = {
             "paths": SimpleNamespace(
                 project_root=root,
-                config_path=root / "support_graph.toml",
+                config_path=root / "llm_triage_eval.toml",
                 secrets_path=root / ".env",
                 eval_runs_dir=root / "outputs/evals/runs",
                 eval_reports_dir=root / "outputs/evals/reports",
@@ -120,7 +120,7 @@ def make_settings(repo_root: Path):
             if not has_index:
                 raise ConfigValidationError(
                     scope="index",
-                    missing_fields=[".env: SUPPORT_GRAPH_POSTGRES_DSN"],
+                    missing_fields=[".env: LLM_TRIAGE_EVAL_POSTGRES_DSN"],
                 )
 
         def validate_for_run() -> None:

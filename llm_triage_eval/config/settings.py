@@ -27,7 +27,7 @@ __all__ = [
     "read_settings_toml",
 ]
 
-DEFAULT_SETTINGS_FILE_NAME = "support_graph.toml"
+DEFAULT_SETTINGS_FILE_NAME = "llm_triage_eval.toml"
 DEFAULT_SECRETS_FILE_NAME = ".env"
 
 
@@ -255,9 +255,9 @@ class Settings:
                 ),
                 langsmith_project=(_optional_secret(secrets, "LANGSMITH_PROJECT")),
                 langsmith_endpoint=(_optional_secret(secrets, "LANGSMITH_ENDPOINT")),
-                postgres_dsn=_optional_secret(secrets, "SUPPORT_GRAPH_POSTGRES_DSN"),
+                postgres_dsn=_optional_secret(secrets, "LLM_TRIAGE_EVAL_POSTGRES_DSN"),
                 openrouter_api_key=_optional_secret(
-                    secrets, "SUPPORT_GRAPH_OPENROUTER_API_KEY"
+                    secrets, "LLM_TRIAGE_EVAL_OPENROUTER_API_KEY"
                 ),
                 langsmith_api_key=_optional_secret(secrets, "LANGSMITH_API_KEY"),
                 domain=selected_domain,

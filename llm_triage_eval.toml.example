@@ -1,5 +1,5 @@
-# SupportGraph config template.
-# Copy this file to `support_graph.toml` and edit it for your local setup.
+# LLM Triage Eval config template.
+# Copy this file to `llm_triage_eval.toml` and edit it for your local setup.
 # Secrets belong in `.env`, not here.
 
 [dataset]

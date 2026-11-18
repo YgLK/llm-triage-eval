@@ -62,10 +62,10 @@ def test_read_dotenv_strips_quotes_supports_multiline_and_ignores_invalid_lines(
         "\n".join(
             [
                 "# ignored comment",
-                'SUPPORT_GRAPH_OPENROUTER_API_KEY="sk-or-v1-test"',
-                'SUPPORT_GRAPH_NOTES="first line',
+                'LLM_TRIAGE_EVAL_OPENROUTER_API_KEY="sk-or-v1-test"',
+                'LLM_TRIAGE_EVAL_NOTES="first line',
                 'second line"',
-                "SUPPORT_GRAPH_EMPTY=",
+                "LLM_TRIAGE_EVAL_EMPTY=",
                 "NOT_A_SETTING_LINE",
             ]
         )
@@ -74,9 +74,9 @@ def test_read_dotenv_strips_quotes_supports_multiline_and_ignores_invalid_lines(
     )
 
     expected = {
-        "SUPPORT_GRAPH_OPENROUTER_API_KEY": "sk-or-v1-test",
-        "SUPPORT_GRAPH_NOTES": "first line\nsecond line",
-        "SUPPORT_GRAPH_EMPTY": "",
+        "LLM_TRIAGE_EVAL_OPENROUTER_API_KEY": "sk-or-v1-test",
+        "LLM_TRIAGE_EVAL_NOTES": "first line\nsecond line",
+        "LLM_TRIAGE_EVAL_EMPTY": "",
     }
     assert read_dotenv(dotenv_path) == expected
 
@@ -90,7 +90,7 @@ def test_settings_load_resolves_repo_root_and_relative_paths_from_repo_root(
     tmp_path: Path,
     repo_root: Path,
 ) -> None:
-    settings_path = _write_settings_toml(tmp_path / "support_graph.toml")
+    settings_path = _write_settings_toml(tmp_path / "llm_triage_eval.toml")
 
     settings = Settings.load(settings_path)
 
@@ -163,8 +163,8 @@ tracing_enabled = true
     secrets_path.write_text(
         "\n".join(
             [
-                "SUPPORT_GRAPH_POSTGRES_DSN=postgresql://localhost/support_graph",
-                "SUPPORT_GRAPH_OPENROUTER_API_KEY=openrouter-key",
+                "LLM_TRIAGE_EVAL_POSTGRES_DSN=postgresql://localhost/support_graph",
+                "LLM_TRIAGE_EVAL_OPENROUTER_API_KEY=openrouter-key",
                 "LANGSMITH_API_KEY=langsmith-key",
                 "LANGSMITH_ENDPOINT=https://api.smith.langchain.com",
                 "LANGSMITH_PROJECT=grounded-support-rag-prod",
@@ -201,7 +201,7 @@ tracing_enabled = true
 
 def test_settings_accepts_standard_langsmith_api_key(tmp_path: Path) -> None:
     settings_path = _write_settings_toml(
-        tmp_path / "support_graph.toml",
+        tmp_path / "llm_triage_eval.toml",
         content="""
 [dataset]
 root = "raw/kubernetes/current"
@@ -287,7 +287,7 @@ def test_runtime_validation_requires_openrouter_key_when_provider_is_openrouter(
         settings.runtime.validate_for_run()
 
     assert list(exc_info.value.missing_fields) == [
-        ".env: SUPPORT_GRAPH_OPENROUTER_API_KEY"
+        ".env: LLM_TRIAGE_EVAL_OPENROUTER_API_KEY"
     ]
 
 

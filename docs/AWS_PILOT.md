@@ -6,7 +6,7 @@ Compare the configured chat model on the same course questions with no slide evi
 
 ```bash
 uv run --locked python -m dev_tools.aws_pilot run \
-  --config-file support_graph.toml \
+  --config-file llm_triage_eval.toml \
   --pilot-dir raw/aws/experiments/development/v1/three-text \
   --output-dir outputs/dev_tools/aws_pilot/development-three-text
 ```
@@ -106,12 +106,12 @@ The descriptors select the frozen `test` split, with `whitespace` for baseline a
 
 ```bash
 uv run --locked python -m dev_tools.aws_pilot run \
-  --config-file support_graph.toml \
+  --config-file llm_triage_eval.toml \
   --pilot-dir raw/aws/experiments/test/v1/baseline \
   --output-dir outputs/dev_tools/aws_pilot/test-baseline
 
 uv run --locked python -m dev_tools.aws_pilot run \
-  --config-file support_graph.toml \
+  --config-file llm_triage_eval.toml \
   --pilot-dir raw/aws/experiments/test/v1/candidate \
   --output-dir outputs/dev_tools/aws_pilot/test-candidate
 ```
