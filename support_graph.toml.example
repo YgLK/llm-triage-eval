@@ -3,7 +3,7 @@
 # Secrets belong in `.env`, not here.
 
 [dataset]
-# Run `grounded-support-rag fetch-kubernetes-docs` before building chunks.
+# Run `llm-triage-eval fetch-kubernetes-docs` before building chunks.
 root = "raw/kubernetes/current"
 enabled_domains = ["kubernetes"]
 

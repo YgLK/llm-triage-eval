@@ -40,7 +40,7 @@ using [README setup](archive/LEGACY_RAG.md#run). `doctor` checks hosted access o
 Postgres, the selected index, and local corpus/chunk artifacts need separate checks.
 
 Change code or prompts, then run
-`uv run grounded-support-rag eval --domain kubernetes --subset smoke`.
+`uv run llm-triage-eval eval --domain kubernetes --subset smoke`.
 
 Exit codes: 0 = passed, 1 = regressed, 2 = invalid (execution/feedback errors or
 no/incompatible baseline — an infrastructure signal, not a quality verdict).
@@ -48,7 +48,7 @@ Each run writes outputs/evals/runs/<run_id>/ (summary.md, failures.jsonl,
 traces/, gate verdict in manifest.json) and shows in the workbench
 (`make ui`). Policies live in `data/eval_policies/kubernetes`/*.toml. Promote a
 completed experiment to baseline with
-`uv run grounded-support-rag baseline-promote --experiment-id <id> --reason "..."`.
+`uv run llm-triage-eval baseline-promote --experiment-id <id> --reason "..."`.
 
 ## CLI commands
 

@@ -18,7 +18,7 @@ postgres-up:
 	docker compose up -d postgres
 
 ui:
-	uv run grounded-support-rag \
+	uv run llm-triage-eval \
 		--config-file $(CONFIG_FILE) \
 		--secrets-file $(SECRETS_FILE) \
 		ui \
@@ -26,7 +26,7 @@ ui:
 		--port $(UI_PORT)
 
 eval-smoke:
-	uv run grounded-support-rag \
+	uv run llm-triage-eval \
 		--config-file $(CONFIG_FILE) \
 		--secrets-file $(SECRETS_FILE) \
 		eval \

@@ -985,7 +985,7 @@ def _validate_eval_examples(args: argparse.Namespace) -> int:
                 "Chunk file missing",
                 f"No chunk corpus found at {relative_path(chunk_path, settings.paths.project_root)}.",
                 "Next",
-                f"Run: uv run grounded-support-rag build-chunks --domain {domain}",
+                f"Run: uv run llm-triage-eval build-chunks --domain {domain}",
             ]
         )
         return 1
@@ -1063,7 +1063,7 @@ def _promote_eval_examples(args: argparse.Namespace) -> int:
             f"Merged: {len(merged)}",
             f"Target File: {relative_path(target_path, settings.paths.project_root)}",
             "Next",
-            f"Run: uv run grounded-support-rag eval --subset expanded --domain {domain}",
+            f"Run: uv run llm-triage-eval eval --subset expanded --domain {domain}",
         ]
     )
     return 0

@@ -10,6 +10,7 @@ __pycache__/
 todo/
 support_graph.egg-info/
 grounded_support_rag.egg-info/
+llm_triage_eval.egg-info/
 
 data/derived/chunks/*.jsonl
 data/derived/examples/*.jsonl

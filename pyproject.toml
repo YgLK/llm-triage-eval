@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "grounded-support-rag"
+name = "llm-triage-eval"
 version = "0.1.0"
-description = "CLI-first SupportGraph MVP over Kubernetes docs"
+description = "Evaluation harness for LLM agents that triage broken Kubernetes workloads"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -36,7 +36,7 @@ dependencies = [
 ]
 
 [project.scripts]
-grounded-support-rag = "llm_triage_eval.cli.handlers:main"
+llm-triage-eval = "llm_triage_eval.cli.handlers:main"
 
 [tool.setuptools.packages.find]
 include = ["llm_triage_eval*"]
