@@ -64,9 +64,7 @@ uv run --locked python -m dev_tools.aws_prepare
 uv run --locked python -m dev_tools.aws_prepare --check
 ```
 
-With the saved private runs in this workspace, `PYTHONPATH=. uv run --locked python .audit/aws_result_review.py` creates `.audit/aws-engineering-result/demo.html`. The local viewer contains all 108 saved answers, failures, citations, and expandable cited source text. It is an inspection artifact, not an interactive inference service. Its content was generated from validated runs; visual browser verification was unavailable because the computer-use tool exposed no browser. Keep this viewer private because it contains course questions and source text.
-
-An evidence-based CV description is: "Built a reproducible RAG evaluation over an 879-page course corpus, separating retrieval coverage, answer agreement, citation checks, and provider failures. A development-selected BM25 tokenizer increased mapped reference retrieval from 10/36 to 20/36 on 18 held-out questions, without a demonstrated answer-accuracy gain."
+The saved runs and a local review viewer for all 108 answers, failures and citations are not included in this repository, because they contain course questions and source text.
 
 ## Limits
 

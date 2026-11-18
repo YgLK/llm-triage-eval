@@ -2,7 +2,7 @@
 
 > This was the plan for the project before the incident triage redesign. It is kept for reference and is no longer followed. The current plan is in the [roadmap](../../ROADMAP.md).
 
-Goal: make SupportGraph interview-ready as an LLM systems project.
+Goal: make SupportGraph a well-documented LLM systems project.
 
 Shape: execution checklist. No dates. Each phase should leave a demoable artifact or a defensible engineering story.
 
@@ -28,7 +28,7 @@ Verification means observing the running workflow. Existing code and passing off
 - That run's failure bucket: `weak_citations` only, `1` PVC example. Current hosted quality remains to be measured.
 - The 50-example expanded subset and variance/model-compatibility tools already exist. Validate the committed subset against the configured chunks before live evaluation.
 
-## P0: Interview Narrative Lock
+## P0: Narrative Lock
 
 Goal: make the project easy to explain in 2 minutes and deep enough for a 45-minute technical drilldown.
 
@@ -50,7 +50,7 @@ Acceptance:
 - ROADMAP explains what remains without implying missing core functionality.
 - Wiki contains meaningful Kubernetes baseline findings after significant eval changes.
 
-Interview signal:
+Why it matters:
 
 - Clear product framing.
 - Honest system boundaries.
@@ -92,7 +92,7 @@ Acceptance:
 
 Current prerequisite check: Postgres is healthy. All 10,408 indexed chunk IDs, texts, and span lists match the local pinned artifacts; embeddings are consistently 1,536-dimensional. Collection metadata does not record embedding-model provenance. Both subsets pass static validation. LangSmith access was verified before the smoke label correction; the corrected dataset has a new hash and needs its own hosted baseline. Semantic rubric review and live eval verification remain open.
 
-Interview signal:
+Why it matters:
 
 - Reproducible engineering.
 - Local-first operations.
@@ -153,7 +153,7 @@ Eval expansion + variance attribution tooling (2026-06-30):
 - Next live steps require Postgres, configured model providers, and LangSmith. Validate the committed expanded subset, establish its hosted baseline, then use repeated runs if variance prevents a decision. Candidate promotion is needed only for new or revised examples.
 - Historical expanded run `20260630-213721-kubernetes-expanded` contains retrieval misses, incomplete answers, and runtime errors. Its dataset and chat model differ from the headline Smoke-10 run, so it is diagnostic history rather than a direct regression comparison. Local artifacts under `outputs/` are gitignored and are not guaranteed in a fresh checkout.
 
-Interview signal:
+Why it matters:
 
 - Evaluation discipline.
 - Grounding awareness.
@@ -191,7 +191,7 @@ Acceptance:
 - UI labels match CLI/artifact terminology.
 - No UI-only source of truth is introduced.
 
-Interview signal:
+Why it matters:
 
 - Operational debugging surface.
 - Full-stack enough to explain the system.
@@ -224,9 +224,9 @@ Acceptance:
 
 - README or ROADMAP can answer "what is not production-ready yet?"
 - Tradeoffs are framed as intentional MVP constraints, not omissions.
-- No production-only complexity is added unless it improves the interview demo or local reliability.
+- No production-only complexity is added unless it improves the demo or local reliability.
 
-Interview signal:
+Why it matters:
 
 - Senior judgment.
 - Scope control.
@@ -257,7 +257,7 @@ Acceptance:
 - Findings connect to a design decision.
 - Stretch work does not destabilize the baseline demo path.
 
-Interview signal:
+Why it matters:
 
 - Experiment design.
 - Ability to isolate variables.
@@ -269,14 +269,14 @@ Follow [README setup and baseline bootstrap](LEGACY_RAG.md#run), then the P1 art
 
 ## Do Not Spend Time On Yet
 
-- Do not build auth, accounts, or tenant isolation for the interview demo.
+- Do not build auth, accounts, or tenant isolation for the demo.
 - Do not split services before the modular monolith has a real scaling or ownership problem.
 - Do not expand to broad datasets before Kubernetes demo quality is stable.
 - Do not add new dependencies unless they materially improve the demo or eval story.
 - Do not chase production deployment polish before local reproducibility is boring.
 - Do not optimize only for lexical metrics when grounding/citation failures are more important.
 
-## Definition of Interview-Ready
+## Definition of Done
 
 - Fresh setup path is documented and recently verified.
 - Database bootstrap path works from either dump restore or full indexing.

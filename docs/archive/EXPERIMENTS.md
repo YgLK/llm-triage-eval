@@ -59,7 +59,7 @@ Suggested schema:
   "created_at": "2026-03-18T14:30:00+01:00",
   "git_commit": "abc1234",
   "git_dirty": false,
-  "dataset_root": "/Users/yglk/coding/grounded-support-rag/multidoc2dial",
+  "dataset_root": "<repo>/multidoc2dial",
   "domains": ["dmv"],
   "split": "validation",
   "eval_subset": "frozen_experiment",

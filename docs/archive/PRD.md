@@ -71,7 +71,7 @@ This allows SupportGraph to be built as a grounded assistant rather than a gener
 
 SupportGraph will use the local MultiDoc2Dial dataset located at:
 
-`/Users/yglk/coding/grounded-support-rag/multidoc2dial`
+`<repo>/multidoc2dial`
 
 Files:
 

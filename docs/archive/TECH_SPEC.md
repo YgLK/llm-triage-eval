@@ -23,7 +23,7 @@ This document specifies:
 
 Local dataset path:
 
-`/Users/yglk/coding/grounded-support-rag/multidoc2dial`
+`<repo>/multidoc2dial`
 
 Relevant files:
 
@@ -318,7 +318,7 @@ At minimum, config must include:
 This is an example config shape, not a pinned model choice. Model names remain configurable.
 
 ```dotenv
-SUPPORT_GRAPH_DATASET_ROOT=/Users/yglk/coding/grounded-support-rag/multidoc2dial
+SUPPORT_GRAPH_DATASET_ROOT=<repo>/multidoc2dial
 SUPPORT_GRAPH_ENABLED_DOMAINS=dmv
 SUPPORT_GRAPH_POSTGRES_DSN=postgresql://localhost:5432/support_graph
 SUPPORT_GRAPH_OLLAMA_BASE_URL=http://localhost:11434

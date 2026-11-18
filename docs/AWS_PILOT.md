@@ -79,7 +79,7 @@ The original 10 questions are development data. Their question, key, and corpus 
 
 The new bundle contains 30 candidates, five from each practice test. Selection ranks IDs by SHA256 with the recorded salt and excludes all 25 previously inspected diagnostic questions. Selection precedes coverage review; incomplete or ambiguous cases remain in the candidate set. This is held out from pilot tuning and scored model calls, not guaranteed absent from model training or unknown to the agents preparing the data.
 
-The preparation scripts and course artifacts are local and Git-ignored. Inspect them in this workspace:
+The preparation scripts and course artifacts are not included in this repository, because they contain privately owned course material. With access to the private bundle, the checks are:
 
 ```bash
 uv run --locked python raw/aws/evaluation/v1/prepare.py --check
@@ -89,7 +89,7 @@ uv run --locked python raw/aws/evaluation/v1/review/review_bundle.py --check
 
 `prepare.py` freezes source hashes, including the original PDF, and checks source fidelity and split exclusions. `review_bundle.py` checks page quotations and reviewed image hashes, then reproduces the review cards and sanitized support-page lists. Running either script without a check flag creates missing outputs and refuses to replace differing files. Neither script calls a model or indexes documents.
 
-Start with `raw/aws/evaluation/v1/review/README.md`. Each linked card preserves the question, choices, original course key and explanation, supporting pages and quotes, visual observations, and unresolved gaps. The first reviewed pass labels 21 candidates supported, seven partial, and two ambiguous. Those are LLM-assisted assessments pending human review, not expert-certified truth. The base manifest records the initial freeze; `review/manifest.json` records the later evidence assessment separately.
+In the private bundle, `review/README.md` is the entry point. Each linked card preserves the question, choices, original course key and explanation, supporting pages and quotes, visual observations, and unresolved gaps. The first reviewed pass labels 21 candidates supported, seven partial, and two ambiguous. Those are LLM-assisted assessments pending human review, not expert-certified truth. The base manifest records the initial freeze; `review/manifest.json` records the later evidence assessment separately.
 
 Only `corpus/pages.jsonl`, containing all 879 original slide texts, is retrieval input. `test/questions.jsonl` contains inference questions and choices. `test/support-inputs.jsonl` contains only question IDs and manually selected source-page IDs. Answer keys, explanations, coverage labels, review cards, and external validation notes stay outside inference and retrieval.
 

@@ -28,7 +28,7 @@
 
 ## Local Tooling Memory
 
-Canonical ty workflow skill lives at `/Users/jakubszpunar/.codex/skills/ty/SKILL.md`. Use `uv run ty check` when `ty` is a project dependency; use `uvx ty` only for one-off projects without a dependency.
+Canonical ty workflow skill lives at a local Codex skill. Use `uv run ty check` when `ty` is a project dependency; use `uvx ty` only for one-off projects without a dependency.
 
 ## See Also
 

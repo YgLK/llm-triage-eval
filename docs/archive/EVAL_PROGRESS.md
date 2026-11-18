@@ -105,13 +105,13 @@ We discovered that initial Hybrid Search (Keyword + Vector) scores were lower th
 
 ## Source Artifacts
 
-- [20260321-235515 manifest](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-235515-dmv-smoke/manifest.json)
-- [20260321-235515 metrics](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-235515-dmv-smoke/metrics.json)
-- [20260321-224607 manifest](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-224607-dmv-smoke/manifest.json)
-- [20260321-224607 metrics](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-224607-dmv-smoke/metrics.json)
-- [20260321-205603 manifest](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-205603-dmv-smoke/manifest.json)
-- [20260321-205603 metrics](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-205603-dmv-smoke/metrics.json)
-- [20260321-202806 manifest](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-202806-dmv-smoke/manifest.json)
-- [20260321-202806 metrics](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-202806-dmv-smoke/metrics.json)
-- [20260321-200234 manifest](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-200234-dmv-smoke/manifest.json)
-- [20260321-200234 metrics](/Users/yglk/coding/grounded-support-rag/outputs/evals/runs/20260321-200234-dmv-smoke/metrics.json)
+- 20260321-235515 manifest: `outputs/evals/runs/20260321-235515-dmv-smoke/manifest.json` (local run output, not committed)
+- 20260321-235515 metrics: `outputs/evals/runs/20260321-235515-dmv-smoke/metrics.json` (local run output, not committed)
+- 20260321-224607 manifest: `outputs/evals/runs/20260321-224607-dmv-smoke/manifest.json` (local run output, not committed)
+- 20260321-224607 metrics: `outputs/evals/runs/20260321-224607-dmv-smoke/metrics.json` (local run output, not committed)
+- 20260321-205603 manifest: `outputs/evals/runs/20260321-205603-dmv-smoke/manifest.json` (local run output, not committed)
+- 20260321-205603 metrics: `outputs/evals/runs/20260321-205603-dmv-smoke/metrics.json` (local run output, not committed)
+- 20260321-202806 manifest: `outputs/evals/runs/20260321-202806-dmv-smoke/manifest.json` (local run output, not committed)
+- 20260321-202806 metrics: `outputs/evals/runs/20260321-202806-dmv-smoke/metrics.json` (local run output, not committed)
+- 20260321-200234 manifest: `outputs/evals/runs/20260321-200234-dmv-smoke/manifest.json` (local run output, not committed)
+- 20260321-200234 metrics: `outputs/evals/runs/20260321-200234-dmv-smoke/metrics.json` (local run output, not committed)
