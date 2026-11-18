@@ -120,3 +120,13 @@ The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LE
 ## Limits
 
 One model and one provider. Two scenario templates per tier. Runbooks and scenarios written by the same author. Synthetic single-fault incidents in a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.
+
+## Data and attribution
+
+- The Kubernetes evaluation questions and reference answers in `data/eval_subsets/kubernetes/` are based on the [Kubernetes documentation](https://kubernetes.io/docs/), © The Kubernetes Authors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Documentation snapshots are fetched locally and are not committed.
+- The earlier RAG project (tag `v0-rag-qa`) used excerpts from [MultiDoc2Dial](https://doc2dial.github.io/multidoc2dial/); see the dataset's own license terms.
+- The AWS study-assistant experiment used a privately owned course deck and practice questions. They are not included in this repository; only question IDs, hashes and aggregate metrics are.
+
+## License
+
+Code is released under the [MIT License](LICENSE). Third-party data keeps its own license, as listed above.
