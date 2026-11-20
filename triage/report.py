@@ -4,8 +4,8 @@ An evaluation can be split over several harness invocations, each with its own
 run folder. This module reads the saved results, so nothing is rerun.
 
 Usage:
-    uv run python -m triage.report outputs/dev_tools/triage/runs/2026*-11* --out outputs/dev_tools/triage/m7
-    uv run python -m triage.report --commit 2752029 --seeds 11,12,13 --out outputs/dev_tools/triage/m7
+    uv run python -m triage.report outputs/triage/runs/2026*-11* --out outputs/triage/m7
+    uv run python -m triage.report --commit 2752029 --seeds 11,12,13 --out outputs/triage/m7
 """
 
 from __future__ import annotations

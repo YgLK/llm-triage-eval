@@ -194,7 +194,7 @@ Runs happen one at a time. Each combination of scenario, seed, arm and repeat ge
 
 If step 3, 4, 5 or 6 fails, the run is marked invalid and not scored. `--reference-fix` replaces step 7 with the scenario's own reference fix, which validates the scenario and the fix pipeline with no model calls.
 
-Each evaluation writes a run folder under `outputs/dev_tools/triage/runs/` with a manifest, one result per run, one trace per run and a Markdown summary.
+Each evaluation writes a run folder under `outputs/triage/runs/` with a manifest, one result per run, one trace per run and a Markdown summary.
 
 The harness alone holds the admin kubeconfig. See [ADR 0002](../adr/0002-kind-namespace-per-scenario.md).
 

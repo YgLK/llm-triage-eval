@@ -97,7 +97,7 @@ Run the rules baseline, which also needs no model:
 uv run python -m triage.harness --seeds 1 --arms rules
 ```
 
-Each evaluation writes a folder under `outputs/dev_tools/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
+Each evaluation writes a folder under `outputs/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
 
 Run the offline tests:
 

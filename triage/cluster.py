@@ -14,7 +14,7 @@ from typing import Any
 
 from triage.checks import rollout_complete
 
-ADMIN_KUBECONFIG = Path("outputs/dev_tools/triage/admin.kubeconfig")
+ADMIN_KUBECONFIG = Path("outputs/triage/admin.kubeconfig")
 KIND_CONFIG = Path(__file__).with_name("kind-config.yaml")
 CLUSTER_NAME = "triage"
 NODE_CONTAINER = f"{CLUSTER_NAME}-control-plane"

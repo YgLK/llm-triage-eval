@@ -30,7 +30,7 @@ from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-OUTPUT_ROOT = Path("outputs/dev_tools/triage/runs")
+OUTPUT_ROOT = Path("outputs/triage/runs")
 RUNBOOK_ARM = "cluster+runbooks"
 DOCS_ARM = "cluster+docs"
 ALL_ARM = "all"

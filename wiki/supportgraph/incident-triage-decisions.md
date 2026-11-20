@@ -1,6 +1,6 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
-> Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/dev_tools/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
+> Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
 > Updated: 2026-11-16 (final M7 run added)
 
 ## Overview

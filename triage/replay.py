@@ -10,8 +10,8 @@ The replayed outcomes are a second number next to the original score. They
 don't replace it: the kinds were widened after the results were seen.
 
 Usage:
-    uv run python -m triage.replay outputs/dev_tools/triage/m7/results.jsonl \
-        --allow-kind serviceaccount --out outputs/dev_tools/triage/m7
+    uv run python -m triage.replay outputs/triage/m7/results.jsonl \
+        --allow-kind serviceaccount --out outputs/triage/m7
 """
 
 from __future__ import annotations

@@ -22,7 +22,7 @@ import httpx
 
 from triage.settings import CONTEXT7_API_KEY, Settings
 
-CACHE_DIR = Path("outputs/dev_tools/triage/docs_cache")
+CACHE_DIR = Path("outputs/triage/docs_cache")
 CONTEXT7_URL = "https://context7.com/api/v2/context"
 KUBERNETES_LIBRARY = "/kubernetes/website"
 MAX_QUERY_CHARS = 500
