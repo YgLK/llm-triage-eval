@@ -360,7 +360,7 @@ Fix verification moved ahead of the agent because the headline metric depends on
 - **Open: the hard tier isn't hard,** and **healthy controls use the whole tool budget.** See the wiki article's open problems.
 - **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
 - **Resolved: cluster and `kubectl` versions.** `triage/kind-config.yaml` pins `kindest/node:v1.37.0` (kind 0.33.0). The harness uses Homebrew's `kubectl` 1.37 by explicit path, because Docker Desktop's bundled 1.34 comes first on `PATH`, and it refuses to run when client and server are more than one minor version apart.
-- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py`.
+- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py` (since removed, kept at the `v0-rag-qa` tag).
 - **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
 - **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
 - **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.
