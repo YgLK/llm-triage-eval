@@ -20,6 +20,11 @@ dependencies = [
     "pyyaml>=6.0.3",
 ]
 
+[tool.uv]
+# Pin uv for local runs and CI (setup-uv reads this). Keep the uv-lock hook's
+# rev in .pre-commit-config.yaml the same.
+required-version = "==0.13.9"
+
 [tool.setuptools.packages.find]
 include = ["triage*"]
 
