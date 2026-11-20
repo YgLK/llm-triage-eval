@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import pytest
 
-from triage.agent import FINAL_PROMPT, ModelAccessError, run_agent, submission_error
+from triage.agent import (
+    FINAL_PROMPT,
+    ModelAccessError,
+    ModelRoutingError,
+    ModelUnavailableError,
+    endpoint_snapshot,
+    run_agent,
+    submission_error,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 VALID = {"status": "no_fault", "evidence": []}
 
@@ -186,3 +197,277 @@ def test_a_nested_object_in_a_field_is_an_invalid_submission_not_a_crash() -> No
         submission_error({"status": "fault_found", "category": ["image_pull"]})
         is not None
     )
+
+
+def _pinned_run(
+    handler: Callable[[httpx.Request], httpx.Response], **kwargs: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    requests: list[dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return handler(request)
+
+    run_agent(
+        report="something is wrong",
+        namespace="sc-test",
+        tool_schemas=[],
+        call_tool=lambda _name, _arguments: "ok",
+        model="fake",
+        api_key="unused",
+        base_url="http://model.test",
+        trace=records.append,
+        transport=httpx.MockTransport(record),
+        **kwargs,
+    )
+    return requests, records
+
+
+def test_pinned_provider_disables_fallbacks_and_requires_parameters() -> None:
+    requests, _ = _pinned_run(
+        FakeModel([[_call("submit_diagnosis", VALID)]]),
+        provider="deepinfra/fp8",
+        quantization="fp8",
+    )
+    assert requests[0]["provider"] == {
+        "order": ["deepinfra/fp8"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+        "quantizations": ["fp8"],
+    }
+    assert "seed" not in requests[0]
+
+
+def test_no_quantization_filter_or_seed_unless_asked() -> None:
+    requests, _ = _pinned_run(
+        FakeModel([[_call("submit_diagnosis", VALID)]]), provider="DeepInfra"
+    )
+    assert "quantizations" not in requests[0]["provider"]
+    seeded, _ = _pinned_run(FakeModel([[_call("submit_diagnosis", VALID)]]), seed=7)
+    assert seeded[0]["seed"] == 7
+    assert "provider" not in seeded[0]
+
+
+def test_trace_records_what_served_each_call() -> None:
+    def served(_request: httpx.Request) -> httpx.Response:
+        message = {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [_call("submit_diagnosis", VALID)],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "id": "gen-123",
+                "model": "fake-20261017",
+                "provider": "DeepInfra",
+                "service_tier": "default",
+                "system_fingerprint": "fp-1",
+                "choices": [{"message": message}],
+            },
+        )
+
+    _, records = _pinned_run(served)
+    message = next(r for r in records if r["type"] == "model_message")
+    assert message["generation_id"] == "gen-123"
+    assert message["served_model"] == "fake-20261017"
+    assert message["service_tier"] == "default"
+    assert message["system_fingerprint"] == "fp-1"
+
+
+LISTING = {
+    "data": {
+        "endpoints": [
+            {
+                "tag": "deepinfra/fp8",
+                "provider_name": "DeepInfra",
+                "quantization": "fp8",
+            },
+            {
+                "tag": "deepinfra/fp8/flex",
+                "provider_name": "DeepInfra",
+                "quantization": "fp8",
+            },
+            {"tag": "wafer", "provider_name": "Wafer", "quantization": "mxfp4"},
+        ]
+    }
+}
+
+
+def test_endpoint_snapshot_keeps_only_the_pinned_endpoint() -> None:
+    seen: list[str] = []
+
+    def listing(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, json=LISTING)
+
+    transport = httpx.MockTransport(listing)
+    by_tag = endpoint_snapshot("http://model.test", "m/x", "deepinfra/fp8", transport)
+    assert seen == ["http://model.test/models/m/x/endpoints"]
+    assert [e["tag"] for e in by_tag["endpoints"]] == ["deepinfra/fp8"]
+    assert by_tag["endpoints"][0]["quantization"] == "fp8"
+    by_name = endpoint_snapshot("http://model.test", "m/x", "DeepInfra", transport)
+    assert [e["tag"] for e in by_name["endpoints"]] == [
+        "deepinfra/fp8",
+        "deepinfra/fp8/flex",
+    ]
+
+
+def test_endpoint_snapshot_records_a_failure_instead_of_raising() -> None:
+    transport = httpx.MockTransport(lambda _request: httpx.Response(503))
+    snapshot = endpoint_snapshot("http://model.test", "m/x", "deepinfra/fp8", transport)
+    assert set(snapshot) == {"error"}
+    assert "503" in snapshot["error"]
+
+
+def _failing_run(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    run_agent(
+        report="something is wrong",
+        namespace="sc-test",
+        tool_schemas=[],
+        call_tool=lambda _name, _arguments: "ok",
+        model="fake",
+        api_key="unused",
+        base_url="http://model.test",
+        trace=records.append,
+        transport=httpx.MockTransport(handler),
+    )
+    return records
+
+
+def test_no_matching_endpoint_stops_the_run_instead_of_scoring_a_failure() -> None:
+    body = {
+        "error": {
+            "message": "No endpoints found for the request with quantization: fp8."
+        }
+    }
+    with pytest.raises(ModelRoutingError, match="No endpoints found"):
+        _failing_run(lambda _request: httpx.Response(404, json=body))
+
+
+def test_provider_down_after_retries_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("triage.agent.RETRY_DELAY_SECONDS", 0)
+    calls: list[int] = []
+
+    def down(_request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(503)
+
+    with pytest.raises(ModelUnavailableError, match="HTTP 503"):
+        _failing_run(down)
+    assert len(calls) == 3
+
+
+def test_unreachable_provider_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("triage.agent.RETRY_DELAY_SECONDS", 0)
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(ModelUnavailableError, match="ConnectError"):
+        _failing_run(unreachable)
+
+
+def test_routing_and_access_errors_share_the_abort_path() -> None:
+    assert issubclass(ModelRoutingError, ModelUnavailableError)
+    assert issubclass(ModelAccessError, ModelUnavailableError)
+
+
+def test_a_rejected_request_is_still_a_failed_run_not_an_abort() -> None:
+    records = _failing_run(lambda _request: httpx.Response(400, text="bad request"))
+    assert records[-1]["type"] == "model_error"
+    assert records[-1]["status"] == 400
+
+
+def test_a_provider_error_inside_a_200_stops_the_run() -> None:
+    every_provider_failed = {
+        "id": "gen-1",
+        "error": {"code": 502, "message": "Provider returned error"},
+    }
+    with pytest.raises(ModelUnavailableError, match="Provider returned error"):
+        _failing_run(lambda _request: httpx.Response(200, json=every_provider_failed))
+
+
+def test_a_choice_that_ended_in_an_error_stops_the_run() -> None:
+    disconnected = {
+        "choices": [
+            {
+                "message": {"role": "assistant", "content": "partial"},
+                "finish_reason": "error",
+                "error": {"code": 502, "message": "Provider disconnected mid-stream"},
+            }
+        ]
+    }
+    with pytest.raises(ModelUnavailableError, match="disconnected"):
+        _failing_run(lambda _request: httpx.Response(200, json=disconnected))
+
+
+def test_retry_waits_as_long_as_retry_after_asks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr("triage.agent.time.sleep", waits.append)
+    replies = iter(
+        [
+            httpx.Response(429, headers={"Retry-After": "17"}),
+            httpx.Response(503),
+            httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [_call("submit_diagnosis", VALID)],
+                            }
+                        }
+                    ]
+                },
+            ),
+        ]
+    )
+    _failing_run(lambda _request: next(replies))
+    # The header sets the first wait; without one, the fixed second delay applies.
+    assert waits == [17.0, 6]
+
+
+def test_retry_after_is_capped_and_bad_values_fall_back() -> None:
+    from triage.agent import MAX_RETRY_AFTER_SECONDS, _retry_after
+
+    assert _retry_after(httpx.Response(429, headers={"Retry-After": "9999"})) == (
+        MAX_RETRY_AFTER_SECONDS
+    )
+    assert _retry_after(httpx.Response(429, headers={"Retry-After": "soon"})) is None
+    assert _retry_after(httpx.Response(429)) is None
+    past = "Fri, 01 Jan 2021 00:00:00 GMT"
+    assert _retry_after(httpx.Response(503, headers={"Retry-After": past})) == 0.0
+
+
+def test_rate_limit_headers_are_traced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("triage.agent.time.sleep", lambda _seconds: None)
+    limited = httpx.Response(
+        429,
+        headers={"Retry-After": "1", "X-RateLimit-Remaining": "0", "Server": "x"},
+    )
+    records: list[dict[str, Any]] = []
+    with pytest.raises(ModelUnavailableError):
+        run_agent(
+            report="r",
+            namespace="sc-test",
+            tool_schemas=[],
+            call_tool=lambda _name, _arguments: "ok",
+            model="fake",
+            api_key="unused",
+            base_url="http://model.test",
+            trace=records.append,
+            transport=httpx.MockTransport(lambda _request: limited),
+        )
+    headers = {k.lower(): v for k, v in records[-1]["headers"].items()}
+    assert headers == {"retry-after": "1", "x-ratelimit-remaining": "0"}

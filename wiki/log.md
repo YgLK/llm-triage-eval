@@ -74,3 +74,6 @@
 - Moved: Incident Triage: Problems, Trade-offs and Decisions; Kubernetes Recency and Context7 Check to triage/
 - Moved: the four documentation Q&A articles to archive/
 - Updated: Knowledge Base Index
+
+## [2026-11-20] ingest | Endpoint pin and precision
+- Updated: Incident Triage: Problems, Trade-offs and Decisions

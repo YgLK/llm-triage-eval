@@ -214,7 +214,7 @@ After applying, the harness triggers a rollout restart of the scenario's Deploym
 
 The agent is a hand-written tool-calling loop in `triage/agent.py`. It replaces the LangGraph retrieval pipeline. See [ADR 0005](../adr/0005-hand-written-agent-loop.md).
 
-- **Model:** `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot, pinned to the DeepInfra provider with fallbacks off, at temperature 0 with a 4,000-token output cap per call. `--model` and `--provider` override the defaults.
+- **Model:** `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot, pinned to DeepInfra's standard endpoint `deepinfra/fp8` with fallbacks off, at temperature 0 with a 4,000-token output cap per call. Requests also require fp8 precision and that the endpoint supports every parameter sent. `--model`, `--provider` and `--quantization` override the defaults; `--model-seed` sends a sampling seed, off by default.
 - **Budget:** 15 tool calls, stated in the first message.
 - **Answer:** the agent ends by calling `submit_diagnosis`. The loop validates the arguments and lets the model repair them up to two times.
 - **End of budget:** once the calls are used up, the agent is told to stop and only the submit tool is offered.
@@ -364,6 +364,7 @@ Fix verification moved ahead of the agent because the headline metric depends on
 - **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
 - **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
 - **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.
+- **Resolved: which endpoint and precision serve the agent.** DeepInfra lists three fp8 endpoints for the model (standard, flex, priority). Routing by the name `DeepInfra` and by the tag `deepinfra/fp8` reached the same endpoint, so the pin is now the tag. Precision is what the host reports to OpenRouter, not verified, and no response says which precision served it. Each manifest now records the endpoint listing at run start, and each model call records its generation id, served model, service tier and system fingerprint. A model that can't be reached stops the evaluation instead of being scored as a wrong answer. That covers no matching endpoint (OpenRouter returns 404, although its docs list 503), an outage that outlasts three attempts (408, 429, 5xx or a network error), and a provider error inside a 200 response.
 - **Open: whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
 
 ## Related work

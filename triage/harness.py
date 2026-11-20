@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from triage import checks, cluster
-from triage.agent import ModelAccessError, run_agent
+from triage.agent import ModelUnavailableError, endpoint_snapshot, run_agent
 from triage.arms import (
     ALL_ARM,
     ALL_ARMS,
@@ -40,10 +40,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 OUTPUT_ROOT = Path("outputs/triage/runs")
-# The agent's model is a dated snapshot pinned to one provider, so results can
+# The agent's model is a dated snapshot pinned to one endpoint, so results can
 # be cited against fixed weights and routing can't change between calls.
+# "deepinfra/fp8" is DeepInfra's standard tier; routing by the name "DeepInfra"
+# reached the same endpoint, so runs before the tag pin are comparable.
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
-DEFAULT_PROVIDER = "DeepInfra"
+DEFAULT_PROVIDER = "deepinfra/fp8"
+DEFAULT_QUANTIZATION = "fp8"
 
 
 @dataclass(frozen=True)
@@ -53,6 +56,10 @@ class ModelConfig:
     base_url: str
     max_tool_calls: int = 15
     provider: str | None = None
+    # Precision the endpoint must report; None turns the filter off.
+    quantization: str | None = None
+    # Sampling seed sent to the model. Off by default, so behavior is unchanged.
+    seed: int | None = None
     # Warn the agent when this many tool calls are left. 0 turns the warning off.
     budget_warning_at: int = 0
 
@@ -271,6 +278,8 @@ def _investigate(
         trace=trace,
         max_tool_calls=config.max_tool_calls,
         provider=config.provider,
+        quantization=config.quantization,
+        seed=config.seed,
         budget_warning_at=config.budget_warning_at,
     )
     return {
@@ -444,6 +453,8 @@ def run(
         "git_commit": _git_commit(),
         "model": config.model,
         "provider": config.provider,
+        "quantization": config.quantization,
+        "model_seed": config.seed,
         "base_url": config.base_url,
         "temperature": 0,
         "max_tool_calls": config.max_tool_calls,
@@ -458,6 +469,10 @@ def run(
         "preloaded_images": images,
         "private_images": [name for _, name in private_images],
     }
+    if set(arms) - {RULES_ARM, REFERENCE_ARM}:
+        manifest["provider_endpoints"] = endpoint_snapshot(
+            config.base_url, config.model, config.provider
+        )
     (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
     results: list[dict[str, Any]] = []
@@ -475,7 +490,7 @@ def run(
                             config,
                             keep_namespaces,
                         )
-                    except ModelAccessError as exc:
+                    except ModelUnavailableError as exc:
                         # Scoring the remaining runs as failures would be wrong.
                         (run_dir / "ABORTED").write_text(f"{exc}\n")
                         (run_dir / "summary.md").write_text(
@@ -534,7 +549,23 @@ def main() -> int:
     parser.add_argument(
         "--provider",
         default=DEFAULT_PROVIDER,
-        help=f"OpenRouter upstream provider, with fallbacks off. Default: {DEFAULT_PROVIDER}.",
+        help=(
+            "OpenRouter provider or endpoint tag, with fallbacks off. "
+            f"Default: {DEFAULT_PROVIDER}."
+        ),
+    )
+    parser.add_argument(
+        "--quantization",
+        default=DEFAULT_QUANTIZATION,
+        help=(
+            "Precision the endpoint must report; an empty string turns the "
+            f"filter off. Default: {DEFAULT_QUANTIZATION}."
+        ),
+    )
+    parser.add_argument(
+        "--model-seed",
+        type=int,
+        help="Sampling seed sent to the model. Off by default.",
     )
     parser.add_argument(
         "--budget-warning-at",
@@ -585,6 +616,8 @@ def main() -> int:
         ),
         base_url=settings.openrouter_base_url,
         provider=args.provider,
+        quantization=args.quantization or None,
+        seed=args.model_seed,
         budget_warning_at=args.budget_warning_at,
     )
     run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces, arms)
