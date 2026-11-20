@@ -14,24 +14,9 @@ support_graph.egg-info/
 grounded_support_rag.egg-info/
 llm_triage_eval.egg-info/
 
-data/derived/chunks/*.jsonl
-data/derived/examples/*.jsonl
-
-outputs/evals/*
-!outputs/evals/.gitkeep
-outputs/dev_tools/*
-outputs/baselines/*
-!outputs/baselines/.gitkeep
-outputs/runs/*
-!outputs/runs/.gitkeep
-outputs/traces/*.jsonl
-!outputs/traces/.gitkeep
-logs/*
-logs/*.log
-support_graph.toml
-support_graph.pg.dump
-*.pg.dump
-todo/
+# Run folders, caches and logs
+/outputs/
+/logs/
 
 raw/*
 raw/kubernetes/
@@ -49,3 +34,5 @@ raw/kubernetes/
 
 # Local agent skills
 /.agents/
+
+.devin/
