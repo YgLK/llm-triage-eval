@@ -19,7 +19,7 @@ that every runnable module has an entry under Commands.
 | Rules baseline (diagnosis without a model) | `triage/rules.py` | `tests/triage/test_rules.py` | `uv run pytest tests/triage/test_rules.py -q` |
 | Combined report (merge run folders, check predictions, classify failures) | `triage/report.py` | `tests/triage/test_report.py` | `uv run pytest tests/triage/test_report.py -q` |
 | Replay (re-apply saved fixes rejected only for their kind) | `triage/replay.py` | `tests/triage/test_replay.py` | `uv run pytest tests/triage/test_replay.py -q` |
-| Settings (`.env` secrets, `llm_triage_eval.toml` endpoints) | `triage/settings.py`, `llm_triage_eval.toml.example`, `.env.example` | `tests/triage/test_triage_settings.py` | `uv run pytest tests/triage/test_triage_settings.py -q` |
+| Settings (`.env` secrets, model endpoints) | `triage/settings.py`, `.env.example` | `tests/triage/test_settings.py` | `uv run pytest tests/triage/test_settings.py -q` |
 
 ## Commands
 

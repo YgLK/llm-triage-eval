@@ -1,5 +1,4 @@
 .env
-llm_triage_eval.toml
 # Pre-rename local config name
 support_graph.toml
 .pytest_cache/

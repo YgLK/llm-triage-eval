@@ -1,9 +1,0 @@
-# LLM Triage Eval config template. Optional: without it the defaults below apply.
-# Copy this file to `llm_triage_eval.toml` to change them.
-# Secrets belong in `.env`, not here.
-
-[runtime]
-openrouter_base_url = "https://openrouter.ai/api/v1"
-# Embeds the runbooks. Rebuild the index after changing it:
-# uv run python -m triage.runbooks index
-embedding_model = "openai/text-embedding-3-small"
