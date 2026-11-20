@@ -9,15 +9,22 @@ from __future__ import annotations
 
 import argparse
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 from langchain_core.documents import Document
+from langchain_openai import OpenAIEmbeddings
+from langchain_postgres import PGVector
+from pydantic import SecretStr
 
-from llm_triage_eval.config.settings import Settings
-from llm_triage_eval.retrieval.retrieve import get_vectorstore
+from triage.settings import (
+    OPENROUTER_API_KEY,
+    POSTGRES_DSN,
+    Settings,
+    normalize_postgres_dsn,
+)
 
 RUNBOOK_DIR = Path("runbooks")
 COLLECTION = "triage_runbooks"
@@ -110,9 +117,22 @@ def format_hit(chunk: RunbookChunk) -> str:
     )
 
 
-def _vectorstore() -> Any:
-    runtime = replace(Settings.load().runtime, collection_name=COLLECTION)
-    return get_vectorstore(runtime)
+def _vectorstore() -> PGVector:
+    settings = Settings.load()
+    embeddings = OpenAIEmbeddings(
+        model=settings.embedding_model,
+        api_key=SecretStr(settings.require("openrouter_api_key", OPENROUTER_API_KEY)),
+        base_url=settings.openrouter_base_url,
+    )
+    return PGVector(
+        embeddings=embeddings,
+        connection=normalize_postgres_dsn(
+            settings.require("postgres_dsn", POSTGRES_DSN)
+        ),
+        collection_name=COLLECTION,
+        use_jsonb=True,
+        create_extension=True,
+    )
 
 
 def build_index(directory: Path = RUNBOOK_DIR) -> int:

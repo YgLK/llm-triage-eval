@@ -17,7 +17,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from llm_triage_eval.config.settings import read_dotenv, read_settings_toml
 from triage import checks, cluster
 from triage.agent import ModelAccessError, run_agent
 from triage.docs import DOCS_SCHEMA, default_search
@@ -25,6 +24,7 @@ from triage.fix import verify_fix
 from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
+from triage.settings import OPENROUTER_API_KEY, Settings
 from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
 
 if TYPE_CHECKING:
@@ -774,15 +774,6 @@ def main() -> int:
     if not directories:
         print("no scenarios matched")
         return 2
-    secrets = read_dotenv(Path(".env"))
-    runtime = read_settings_toml(Path("llm_triage_eval.toml"))["runtime"]
-    config = ModelConfig(
-        model=args.model,
-        api_key=secrets["LLM_TRIAGE_EVAL_OPENROUTER_API_KEY"],
-        base_url=runtime["openrouter_base_url"],
-        provider=args.provider,
-        budget_warning_at=args.budget_warning_at,
-    )
     seeds = [int(seed) for seed in args.seeds.split(",")]
     arms = tuple(args.arms.split(","))
     if unknown := set(arms) - {*ALL_ARMS, RULES_ARM}:
@@ -790,6 +781,19 @@ def main() -> int:
         return 2
     if args.reference_fix:
         arms = (REFERENCE_ARM,)
+    settings = Settings.load()
+    needs_model = bool(set(arms) - {RULES_ARM, REFERENCE_ARM})
+    config = ModelConfig(
+        model=args.model,
+        api_key=(
+            settings.require("openrouter_api_key", OPENROUTER_API_KEY)
+            if needs_model
+            else ""
+        ),
+        base_url=settings.openrouter_base_url,
+        provider=args.provider,
+        budget_warning_at=args.budget_warning_at,
+    )
     run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces, arms)
     print((run_dir / "summary.md").read_text())
     print(f"run folder: {run_dir}")
