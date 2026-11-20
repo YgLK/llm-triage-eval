@@ -128,7 +128,7 @@ uv run --locked python -m dev_tools.aws_compare \
   --output-dir outputs/dev_tools/aws_pilot/test-comparison
 ```
 
-The summary reports paired keyword wins, losses and ties; per-arm answer validity, mapped support-page recall and mechanical citation checks; known provider-cost totals with unknown-call counts; and descriptive latency. The 18 scored questions are a small, uneven, LLM-assisted course sample, not an AWS-certified answer set. Separate runs may have provider drift. The report makes no significance or speedup claim. The eligibility rule and disputed-key decisions are recorded in [the fresh30 adjudication](../.audit/aws-fresh30-adjudication.md).
+The summary reports paired keyword wins, losses and ties; per-arm answer validity, mapped support-page recall and mechanical citation checks; known provider-cost totals with unknown-call counts; and descriptive latency. The 18 scored questions are a small, uneven, LLM-assisted course sample, not an AWS-certified answer set. Separate runs may have provider drift. The report makes no significance or speedup claim. The eligibility rule and disputed-key decisions are recorded in [the fresh30 adjudication](../../.audit/aws-fresh30-adjudication.md).
 
 Use the same model, question and choice order, system prompt, output schema, and inference settings for all conditions:
 

@@ -1,5 +1,7 @@
 # SupportGraph Knowledge Vault
 
+> Archived. Lessons from the documentation Q&A project, whose code is at the `v0-rag-qa` tag.
+
 This document captures high-value architectural insights, evaluation strategies, and RAG optimization patterns discovered during the development of the SupportGraph system.
 
 ---
