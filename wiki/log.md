@@ -69,3 +69,8 @@
 ## [2026-11-16] ingest | Incident Triage Final Run (M7)
 - Updated: Incident Triage: Problems, Trade-offs and Decisions
 - Updated: Knowledge Base Index
+
+## [2026-11-20] reorganize | Split into triage and archive
+- Moved: Incident Triage: Problems, Trade-offs and Decisions; Kubernetes Recency and Context7 Check to triage/
+- Moved: the four documentation Q&A articles to archive/
+- Updated: Knowledge Base Index

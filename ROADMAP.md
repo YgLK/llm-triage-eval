@@ -1,6 +1,6 @@
 # Roadmap
 
-The plan for the incident triage project. The [design doc](docs/design/incident-triage.md) says what the system is, and the [decisions article](wiki/supportgraph/incident-triage-decisions.md) says why.
+The plan for the incident triage project. The [design doc](docs/design/incident-triage.md) says what the system is, and the [decisions article](wiki/triage/incident-triage-decisions.md) says why.
 
 ## Version 1
 

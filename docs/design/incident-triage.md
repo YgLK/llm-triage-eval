@@ -4,7 +4,7 @@
 - **Author:** Jakub Szpunar
 - **Last updated:** 2026-11-15 (brought in line with the code after M5)
 - **Decisions:** [ADR index](../adr/README.md)
-- **Why it has this form:** [problems, trade-offs and decisions](../../wiki/supportgraph/incident-triage-decisions.md), which also holds the results so far
+- **Why it has this form:** [problems, trade-offs and decisions](../../wiki/triage/incident-triage-decisions.md), which also holds the results so far
 
 ## Summary
 

@@ -67,9 +67,9 @@ Checklist:
 - [ ] Follow the README setup in a fresh environment. Use one local config for chunking, indexing, runtime, and evaluation.
 - [ ] Configure Postgres, chat and embedding providers, and LangSmith tracing, API key, and project. Evaluation requires LangSmith even when model providers run locally.
 - [ ] Fetch the pinned docs revision and build chunks. Reuse an existing corpus only after checking its manifest; do not replace it as a default setup step.
-- [ ] Fix source-content loss in `_strip_hugo_noise` before measuring Kubernetes quality. It deletes note bodies, glossary definitions, and inline glossary text, including `containers`, `Pods`, and `ReplicaSets`. Verify extracted text against source or rendered pages, then rebuild chunks, revalidate labels, and reindex. See [source fidelity finding](../../wiki/supportgraph/kubernetes-baseline.md#source-fidelity-finding).
+- [ ] Fix source-content loss in `_strip_hugo_noise` before measuring Kubernetes quality. It deletes note bodies, glossary definitions, and inline glossary text, including `containers`, `Pods`, and `ReplicaSets`. Verify extracted text against source or rendered pages, then rebuild chunks, revalidate labels, and reindex. See [source fidelity finding](../../wiki/archive/kubernetes-baseline.md#source-fidelity-finding).
 - [x] Validate the committed smoke and expanded examples against the local pinned chunks. Both pass with no errors or warnings.
-- [x] Resolve the five `ungrounded_alias_group` errors in Smoke-10. Four source-backed aliases and two supporting spans preserve the questions, reference answers, and requirement groups. Regression tests cover source wording and omitted concepts. See the [validation finding](../../wiki/supportgraph/eval-expansion-variance-tooling.md#pinned-corpus-validation-finding).
+- [x] Resolve the five `ungrounded_alias_group` errors in Smoke-10. Four source-backed aliases and two supporting spans preserve the questions, reference answers, and requirement groups. Regression tests cover source wording and omitted concepts. See the [validation finding](../../wiki/archive/eval-expansion-variance-tooling.md#pinned-corpus-validation-finding).
 - [ ] Review the generated Smoke-10 rubric for semantic discrimination before baseline promotion. Replace alternatives such as `replicas`, `Pod IPs`, `ImagePullBackOff`, and `status fields` when they accept a name without the intended explanation; add near-miss negative tests.
 - [ ] Resolve troubleshooting scope gaps. The generic FailedScheduling question needs cause-specific remediation beyond resources, or a resource-specific question. The PVC Pending reference needs delayed binding and consumer-scheduling checks. Preserve source evidence for each decision.
 - [ ] Build the index, or restore a compatible dump into a disposable local database. A dump does not replace the corpus manifest or local chunks needed for evaluation metadata.
@@ -139,7 +139,7 @@ Historical Smoke-10 findings:
 - Candidate follow-up for those Smoke-10 omissions: test a stricter generation prompt before adding post-generation logic. Reproduce the omissions under the current workflow first; this diagnosis does not cover expanded-set retrieval misses.
 - Lexical metrics move only slightly across runs (ROUGE-L 0.161 vs 0.149, F1 0.204 vs 0.203) while failure labels move more, which is why the project tracks required-points coverage and failure labels instead of tuning only for ROUGE/F1.
 - Demo traces from the canonical headline run: success `kubernetes::pods::turn_2`; failure `kubernetes::troubleshooting-pvc-pending::turn_2` (`weak_citations`).
-- Detailed finding in `wiki/supportgraph/kubernetes-baseline.md` (Smoke-10 Generation Variance section).
+- Detailed finding in `wiki/archive/kubernetes-baseline.md` (Smoke-10 Generation Variance section).
 
 Eval expansion + variance attribution tooling (2026-06-30):
 
@@ -149,7 +149,7 @@ Eval expansion + variance attribution tooling (2026-06-30):
 - New CLI: `model-ab-compatibility` (blocking gate for model A/B; asserts structured-output json_schema support via fallback-event count).
 - Determinism-diagnostic config knobs: `chat_temperature`, `chat_seed`, `openrouter_provider_order`, `openrouter_allow_fallbacks` (diagnostic-only; defaults preserve today's behavior).
 - 50 promoted examples at `data/eval_subsets/kubernetes/expanded.jsonl`; candidate staging file retained at `data/eval_subsets/kubernetes/_candidates/expanded.candidates.jsonl`.
-- Detailed writeup in `wiki/supportgraph/eval-expansion-variance-tooling.md`.
+- Detailed writeup in `wiki/archive/eval-expansion-variance-tooling.md`.
 - Next live steps require Postgres, configured model providers, and LangSmith. Validate the committed expanded subset, establish its hosted baseline, then use repeated runs if variance prevents a decision. Candidate promotion is needed only for new or revised examples.
 - Historical expanded run `20260630-213721-kubernetes-expanded` contains retrieval misses, incomplete answers, and runtime errors. Its dataset and chat model differ from the headline Smoke-10 run, so it is diagnostic history rather than a direct regression comparison. Local artifacts under `outputs/` are gitignored and are not guaranteed in a fresh checkout.
 

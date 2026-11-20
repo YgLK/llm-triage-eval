@@ -65,7 +65,7 @@ Three design choices carry most of the weight:
 | `docs/TRIAGE_CASE_STUDY.md` | The method, results and limits. |
 | `docs/design/incident-triage.md` | The system design, with [ADRs](docs/adr/README.md) for the main decisions. |
 | `docs/design/m7-predictions.md` | Predictions committed before the final run. |
-| `wiki/supportgraph/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
+| `wiki/triage/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
 | `docs/MAP.md` | Where to change what, kept in sync by a test. |
 
 ## Run it
