@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
 import re
-import typing
 from pathlib import Path
-
-from llm_triage_eval.cli.handlers import build_parser
-from llm_triage_eval.runtime.schemas import GraphStreamEventKind
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAP_PATH = REPO_ROOT / "docs" / "MAP.md"
+PACKAGE = REPO_ROOT / "triage"
 
 _BACKTICK_TOKEN = re.compile(r"`([^`]+)`")
 _PATH_LIKE = re.compile(r"^(?P<path>.+?)(?:::\w+|:\d+)?$")
@@ -40,12 +36,8 @@ def _strip_suffix(token: str) -> str:
     return str(match.group("path"))
 
 
-def _cli_subcommand_names() -> set[str]:
-    parser = build_parser()
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            return set(action.choices)
-    raise AssertionError("no subparsers action on CLI parser")
+def _modules() -> list[Path]:
+    return sorted(path for path in PACKAGE.glob("*.py") if path.name != "__init__.py")
 
 
 def test_map_paths_exist() -> None:
@@ -58,21 +50,26 @@ def test_map_paths_exist() -> None:
     assert not missing, f"broken paths in docs/MAP.md: {missing} — update docs/MAP.md"
 
 
-def test_map_lists_every_cli_subcommand() -> None:
-    text = _map_text()
-    missing = [name for name in _cli_subcommand_names() if f"`{name}`" not in text]
+def test_map_lists_every_module() -> None:
+    tokens = set(_backticked_tokens(_map_text()))
+    missing = [
+        f"triage/{path.name}"
+        for path in _modules()
+        if f"triage/{path.name}" not in tokens
+    ]
     assert not missing, (
-        f"CLI subcommands missing from docs/MAP.md: {missing} — update docs/MAP.md"
+        f"modules missing from docs/MAP.md: {missing} — update docs/MAP.md"
     )
 
 
-def test_map_lists_every_stream_event_kind() -> None:
+def test_map_lists_every_command() -> None:
     text = _map_text()
     missing = [
-        kind
-        for kind in typing.get_args(GraphStreamEventKind)
-        if f"`{kind}`" not in text
+        f"python -m triage.{path.stem}"
+        for path in _modules()
+        if 'if __name__ == "__main__":' in path.read_text(encoding="utf-8")
+        and f"`python -m triage.{path.stem}" not in text
     ]
     assert not missing, (
-        f"stream event kinds missing from docs/MAP.md: {missing} — update docs/MAP.md"
+        f"commands missing from docs/MAP.md: {missing} — update docs/MAP.md"
     )
