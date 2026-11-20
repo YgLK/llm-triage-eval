@@ -25,6 +25,7 @@ from triage import cluster
 from triage.fix import ALLOWED_KINDS, verify_fix
 from triage.harness import InvalidScenarioError, prepare
 from triage.scenario import load_scenario
+from triage.summary import read_results
 
 SCENARIO_ROOT = Path("scenarios")
 
@@ -122,11 +123,7 @@ def main() -> int:
     args = parser.parse_args()
 
     extra_kinds = frozenset(kind.lower() for kind in args.allow_kind)
-    results = [
-        json.loads(line)
-        for line in args.results.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    results = read_results(args.results)
     chosen = select(results, extra_kinds)
     if args.arms:
         arms = set(args.arms.split(","))

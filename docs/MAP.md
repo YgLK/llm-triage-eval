@@ -8,7 +8,8 @@ that every runnable module has an entry under Commands.
 
 | Task | Code | Representative test | Verify command |
 | --- | --- | --- | --- |
-| Harness (run loop, scoring, run folder, summary) | `triage/harness.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
+| Harness (run loop, scoring, run folder) | `triage/harness.py`, `triage/arms.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
+| Run summary (Markdown tables, reading `results.jsonl`) | `triage/summary.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
 | Scenario templates | `triage/scenario.py`, `scenarios/` | `tests/triage/test_scenario.py` | `uv run pytest tests/triage/test_scenario.py -q` |
 | Symptom and recovery checks | `triage/checks.py` | `tests/triage/test_checks.py` | `uv run pytest tests/triage/test_checks.py -q` |
 | Cluster lifecycle (kind, namespaces, RBAC, local registry) | `triage/cluster.py`, `triage/kind-config.yaml` | `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
