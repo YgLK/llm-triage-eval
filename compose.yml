@@ -1,20 +1,20 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: grounded-support-rag-postgres
+    container_name: llm-triage-eval-postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: support_graph
+      POSTGRES_DB: llm_triage_eval
     ports:
       - "5432:5432"
     volumes:
-      - support_graph_postgres_data:/var/lib/postgresql/data
+      - llm_triage_eval_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d support_graph"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d llm_triage_eval"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
-  support_graph_postgres_data:
+  llm_triage_eval_postgres_data:
