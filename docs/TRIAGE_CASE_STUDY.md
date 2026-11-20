@@ -145,7 +145,7 @@ These runs came before M7 and shaped the design and the predictions. They are sm
 - **The hard tier isn't hard for this model.** Both hard scenarios were solved in every exploratory run. The red herring cost about two extra tool calls and never changed the answer.
 - **Nine runs per cell is not enough.** On the earlier model, the same scenario and arm gave 9/9, then 3/9, then 6/9 across three runs. An A/B then showed that one change, warning the agent that its tool budget was running out, caused much of the drop.
 
-The [decisions article](../wiki/supportgraph/incident-triage-decisions.md) records each of these in more detail, with the harness bugs the runs exposed.
+The [decisions article](../wiki/triage/incident-triage-decisions.md) records each of these in more detail, with the harness bugs the runs exposed.
 
 ## Reproduce and inspect
 
@@ -158,7 +158,7 @@ uv run python -m triage.harness --reference-fix --seeds 1
 uv run python -m triage.harness --seeds 1 --only image-pull
 ```
 
-The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/dev_tools/triage/runs/` with a manifest (model, provider, git commit, node image), one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it.
+The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/triage/runs/` with a manifest (model, provider, git commit, node image), one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it.
 
 ## Limits
 

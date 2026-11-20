@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from triage.agent import submission_error
-from triage.harness import evidence_validity, score_diagnosis, summarize
+from triage.harness import evidence_validity, score_diagnosis
 from triage.scenario import load_scenario
+from triage.summary import summarize
 from triage.tools import MAX_OUTPUT_CHARS, TOOL_SCHEMAS, _summary_line, truncate
 
 FAULT = load_scenario(Path("scenarios/image-pull/wrong-tag"), 1)

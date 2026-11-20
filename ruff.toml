@@ -17,7 +17,7 @@ select = [
 ignore = [
     # Formatter owns line length.
     "line-too-long",
-    # `Any` is deliberate at provider/vectorstore boundaries.
+    # `Any` is deliberate at Kubernetes client and JSON boundaries.
     "any-type",
 ]
 
@@ -29,22 +29,7 @@ max-complexity = 15
 [lint.per-file-ignores]
 # Test doubles mimic async APIs; fixtures/metric assertions stay terse.
 "tests/**" = ["ANN", "unused-async", "float-equality-comparison"]
-# Starlette exception handlers are async by contract.
-"llm_triage_eval/ui/app.py" = ["unused-async"]
-
-[lint.flake8-bugbear]
-# FastAPI dependency-injection defaults are evaluated once at registration.
-extend-immutable-calls = ["fastapi.Depends"]
 
 [lint.flake8-type-checking]
 # Pydantic resolves field annotations at class creation.
-runtime-evaluated-base-classes = [
-    "pydantic.BaseModel",
-    "llm_triage_eval.config.settings._FrozenModel",
-    "llm_triage_eval.ui.models.StrictModel",
-]
-# FastAPI resolves route handler annotations at route registration.
-runtime-evaluated-decorators = [
-    "fastapi.APIRouter.get",
-    "fastapi.FastAPI.get",
-]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]

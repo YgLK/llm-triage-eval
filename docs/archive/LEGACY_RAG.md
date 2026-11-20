@@ -16,7 +16,7 @@ The system is a production-shaped modular monolith, not a production-ready SaaS:
 
 ## AWS evaluation case study
 
-The [AWS study-assistant experiment](../AWS_CASE_STUDY.md) evaluates retrieval separately from the Kubernetes graph. It compares answers without documents, BM25-retrieved slides and manually selected evidence, with frozen inputs, separate scoring keys and explicit citation checks. [Preparation and comparison commands](../AWS_PILOT.md#fresh-test-comparison) reproduce the experiment when the private course sources are available; offline tests use synthetic fixtures.
+The [AWS study-assistant experiment](../AWS_CASE_STUDY.md) evaluates retrieval separately from the Kubernetes graph. It compares answers without documents, BM25-retrieved slides and manually selected evidence, with frozen inputs, separate scoring keys and explicit citation checks. [Preparation and comparison commands](AWS_PILOT.md#fresh-test-comparison) reproduce the experiment when the private course sources are available; offline tests use synthetic fixtures.
 
 ## Stack
 

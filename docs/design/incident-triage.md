@@ -4,7 +4,7 @@
 - **Author:** Jakub Szpunar
 - **Last updated:** 2026-11-15 (brought in line with the code after M5)
 - **Decisions:** [ADR index](../adr/README.md)
-- **Why it has this form:** [problems, trade-offs and decisions](../../wiki/supportgraph/incident-triage-decisions.md), which also holds the results so far
+- **Why it has this form:** [problems, trade-offs and decisions](../../wiki/triage/incident-triage-decisions.md), which also holds the results so far
 
 ## Summary
 
@@ -194,7 +194,7 @@ Runs happen one at a time. Each combination of scenario, seed, arm and repeat ge
 
 If step 3, 4, 5 or 6 fails, the run is marked invalid and not scored. `--reference-fix` replaces step 7 with the scenario's own reference fix, which validates the scenario and the fix pipeline with no model calls.
 
-Each evaluation writes a run folder under `outputs/dev_tools/triage/runs/` with a manifest, one result per run, one trace per run and a Markdown summary.
+Each evaluation writes a run folder under `outputs/triage/runs/` with a manifest, one result per run, one trace per run and a Markdown summary.
 
 The harness alone holds the admin kubeconfig. See [ADR 0002](../adr/0002-kind-namespace-per-scenario.md).
 
@@ -360,7 +360,7 @@ Fix verification moved ahead of the agent because the headline metric depends on
 - **Open: the hard tier isn't hard,** and **healthy controls use the whole tool budget.** See the wiki article's open problems.
 - **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
 - **Resolved: cluster and `kubectl` versions.** `triage/kind-config.yaml` pins `kindest/node:v1.37.0` (kind 0.33.0). The harness uses Homebrew's `kubectl` 1.37 by explicit path, because Docker Desktop's bundled 1.34 comes first on `PATH`, and it refuses to run when client and server are more than one minor version apart.
-- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py`.
+- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py` (since removed, kept at the `v0-rag-qa` tag).
 - **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
 - **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
 - **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.

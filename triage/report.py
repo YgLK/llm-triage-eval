@@ -4,8 +4,8 @@ An evaluation can be split over several harness invocations, each with its own
 run folder. This module reads the saved results, so nothing is rerun.
 
 Usage:
-    uv run python -m triage.report outputs/dev_tools/triage/runs/2026*-11* --out outputs/dev_tools/triage/m7
-    uv run python -m triage.report --commit 2752029 --seeds 11,12,13 --out outputs/dev_tools/triage/m7
+    uv run python -m triage.report outputs/triage/runs/2026*-11* --out outputs/triage/m7
+    uv run python -m triage.report --commit 2752029 --seeds 11,12,13 --out outputs/triage/m7
 """
 
 from __future__ import annotations
@@ -17,14 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from triage.harness import (
-    ALL_ARMS,
-    DOCS_ARM,
-    OUTPUT_ROOT,
-    RULES_ARM,
-    RUNBOOK_ARM,
-    summarize,
-)
+from triage.arms import ALL_ARMS, DOCS_ARM, RULES_ARM, RUNBOOK_ARM
+from triage.harness import OUTPUT_ROOT
+from triage.summary import read_results, summarize
 
 Results = list[dict[str, Any]]
 
@@ -65,8 +60,7 @@ class Check:
 def load_results(folders: list[Path]) -> Results:
     results: Results = []
     for folder in folders:
-        lines = (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()
-        results += [json.loads(line) for line in lines if line.strip()]
+        results += read_results(folder / "results.jsonl")
     return results
 
 

@@ -65,9 +65,8 @@ Three design choices carry most of the weight:
 | `docs/TRIAGE_CASE_STUDY.md` | The method, results and limits. |
 | `docs/design/incident-triage.md` | The system design, with [ADRs](docs/adr/README.md) for the main decisions. |
 | `docs/design/m7-predictions.md` | Predictions committed before the final run. |
-| `wiki/supportgraph/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
+| `wiki/triage/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
 | `docs/MAP.md` | Where to change what, kept in sync by a test. |
-| `llm_triage_eval/`, `dev_tools/` | The earlier documentation Q&A project and the AWS experiment tools. See Background. |
 
 ## Run it
 
@@ -98,7 +97,7 @@ Run the rules baseline, which also needs no model:
 uv run python -m triage.harness --seeds 1 --arms rules
 ```
 
-Each evaluation writes a folder under `outputs/dev_tools/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
+Each evaluation writes a folder under `outputs/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
 
 Run the offline tests:
 
@@ -115,7 +114,7 @@ This repository started as a retrieval-augmented assistant called SupportGraph t
 
 The conclusion was that an own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 
-The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code is still in `llm_triage_eval/`, and its final state is tagged `v0-rag-qa`.
+The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code, and the AWS experiment tools, were removed from `main` and are kept at the `v0-rag-qa` tag.
 
 ## Limits
 
@@ -123,7 +122,7 @@ One model and one provider. Two scenario templates per tier. Runbooks and scenar
 
 ## Data and attribution
 
-- The Kubernetes evaluation questions and reference answers in `data/eval_subsets/kubernetes/` are based on the [Kubernetes documentation](https://kubernetes.io/docs/), © The Kubernetes Authors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Documentation snapshots are fetched locally and are not committed.
+- The earlier RAG project's Kubernetes evaluation questions and reference answers (tag `v0-rag-qa`, `data/eval_subsets/kubernetes/`) are based on the [Kubernetes documentation](https://kubernetes.io/docs/), © The Kubernetes Authors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Documentation snapshots are fetched locally and are not committed.
 - The earlier RAG project (tag `v0-rag-qa`) used excerpts from [MultiDoc2Dial](https://doc2dial.github.io/multidoc2dial/); see the dataset's own license terms.
 - The AWS study-assistant experiment used a privately owned course deck and practice questions. They are not included in this repository; only question IDs, hashes and aggregate metrics are.
 

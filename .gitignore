@@ -1,51 +1,20 @@
+# Secrets
 .env
-llm_triage_eval.toml
-# Pre-rename local config name
-support_graph.toml
-.pytest_cache/
-.coverage
+
+# Python and tooling
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Run folders, caches and logs
+/outputs/
+/logs/
+
+# Local data and raw wiki sources
+/raw/
+*.pg.dump
+
 .DS_Store
-*.pg.dump
-todo/
-support_graph.egg-info/
-grounded_support_rag.egg-info/
-llm_triage_eval.egg-info/
-
-data/derived/chunks/*.jsonl
-data/derived/examples/*.jsonl
-
-outputs/evals/*
-!outputs/evals/.gitkeep
-outputs/dev_tools/*
-outputs/baselines/*
-!outputs/baselines/.gitkeep
-outputs/runs/*
-!outputs/runs/.gitkeep
-outputs/traces/*.jsonl
-!outputs/traces/.gitkeep
-logs/*
-logs/*.log
-support_graph.toml
-support_graph.pg.dump
-*.pg.dump
-todo/
-
-raw/*
-raw/kubernetes/
-/aws-materials/
-/.audit/
-
-# Skills for the coding agent, not project code
-/skills/
-
-# Retired local notes kept for reference
-/.archive/
-
-# Personal notes
-/notes/
-
-# Local agent skills
-/.agents/

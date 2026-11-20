@@ -20,9 +20,9 @@ from typing import Any, Protocol
 
 import httpx
 
-from llm_triage_eval.config.settings import read_dotenv
+from triage.settings import CONTEXT7_API_KEY, Settings
 
-CACHE_DIR = Path("outputs/dev_tools/triage/docs_cache")
+CACHE_DIR = Path("outputs/triage/docs_cache")
 CONTEXT7_URL = "https://context7.com/api/v2/context"
 KUBERNETES_LIBRARY = "/kubernetes/website"
 MAX_QUERY_CHARS = 500
@@ -117,9 +117,7 @@ class DocsSearch:
 
 def default_search() -> DocsSearch:
     """Context7 for the Kubernetes website, with the key from `.env`."""
-    api_key = read_dotenv(Path(".env")).get("CONTEXT7_API_KEY")
-    if not api_key:
-        raise RuntimeError("CONTEXT7_API_KEY is not set in .env")
+    api_key = Settings.load().require("context7_api_key", CONTEXT7_API_KEY)
     return DocsSearch(Context7Backend(api_key))
 
 
