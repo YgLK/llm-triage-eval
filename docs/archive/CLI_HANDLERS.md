@@ -1,6 +1,8 @@
 # CLI Handlers
 
-Active source-of-truth for how `llm-triage-eval` commands dispatch into the
+> Archived. This CLI was removed from `main` and is kept at the `v0-rag-qa` tag.
+
+How the documentation Q&A CLI commands dispatched into the
 application. This is operational CLI documentation, not a Kubernetes baseline or
 eval finding.
 

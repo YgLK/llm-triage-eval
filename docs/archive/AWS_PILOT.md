@@ -1,5 +1,7 @@
 # AWS slide pilot
 
+> Archived. These tools were removed from `main`; check out the `v0-rag-qa` tag to run them.
+
 Compare the configured chat model on the same course questions with no slide evidence, retrieved slide text, and manually selected supporting text. A separate development experiment compares selected text with the same text plus original diagrams. This standalone developer tool does not run the Kubernetes graph or hosted evaluation gate.
 
 ## Run
@@ -35,7 +37,7 @@ Saved schema1 and schema2 runs retain their exact original system and user promp
 
 Valid IDs and exact quotes establish mechanical source traceability only. Review whether the quoted text supports the answer claim separately.
 
-One controlled development10 run observed verbatim-quote passes increase from 3/10 to 5/10 for retrieved text and from 4/10 to 9/10 for manual text. No invented page IDs appeared; answer agreement remained 10/10 in all three conditions. Remaining failures include noncontiguous excerpts, punctuation changes and normalization of extraction spacing. This is a single development observation, not held-out validation. Full controls, residual failures and semantic limitations are in the local `.audit/aws-citations-results.md` report. The subsequent frozen fresh18 comparison is recorded in [the case study](AWS_CASE_STUDY.md).
+One controlled development10 run observed verbatim-quote passes increase from 3/10 to 5/10 for retrieved text and from 4/10 to 9/10 for manual text. No invented page IDs appeared; answer agreement remained 10/10 in all three conditions. Remaining failures include noncontiguous excerpts, punctuation changes and normalization of extraction spacing. This is a single development observation, not held-out validation. Full controls, residual failures and semantic limitations are in the local `.audit/aws-citations-results.md` report. The subsequent frozen fresh18 comparison is recorded in [the case study](../AWS_CASE_STUDY.md).
 
 ## Retrieval and diagrams
 
@@ -140,7 +142,7 @@ For the first text-only comparison, include a candidate only when the review lab
 
 Official AWS documentation leaves test 3 question 13 and test 5 question 38 ambiguous. Keep their original course keys unchanged and exclude them from strict scoring. External documentation does not add evidence to the slide corpus. Report strict answer-set agreement, output validity, and agreement among valid outputs with explicit denominators. Review whether citations support the answer separately from page membership and verbatim-quote checks. Correct answers alone do not establish that the model used the slides.
 
-The same-model comparison is complete; see [the case study](AWS_CASE_STUDY.md) and [aggregate results](AWS_RESULTS.json). A future experiment can evaluate one smaller deployment candidate under the same conditions. Compare total provider and retrieval cost, latency, answer agreement, and evidence support. Any cheaper-model improvement remains an experimental outcome, not a target to manufacture by changing prompts or selecting favorable questions. No smaller-model comparison has been run; offline preparation exists under [the follow-up section below](#smaller-model-follow-up).
+The same-model comparison is complete; see [the case study](../AWS_CASE_STUDY.md) and [aggregate results](../AWS_RESULTS.json). A future experiment can evaluate one smaller deployment candidate under the same conditions. Compare total provider and retrieval cost, latency, answer agreement, and evidence support. Any cheaper-model improvement remains an experimental outcome, not a target to manufacture by changing prompts or selecting favorable questions. No smaller-model comparison has been run; offline preparation exists under [the follow-up section below](#smaller-model-follow-up).
 
 ## Smaller-model follow-up
 

@@ -56,11 +56,11 @@ The defensible outcome is better availability of mapped slide evidence from one 
 
 ## Reproduce and inspect
 
-See [AWS pilot commands](AWS_PILOT.md#fresh-test-comparison) for preparation, execution and comparison. The course source bundle and generated responses stay local. Exact reproduction requires those source assets; repository tests use synthetic fixtures and make no provider calls.
+The experiment tools were removed from `main` after the experiment ended. They are kept at the `v0-rag-qa` tag, with the commands in the [AWS pilot guide](archive/AWS_PILOT.md#fresh-test-comparison) for preparation, execution and comparison. The course source bundle and generated responses stay local. Exact reproduction requires those source assets; the tools' tests use synthetic fixtures and make no provider calls.
 
 ```bash
-uv run --locked pytest tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_compare.py tests/test_repo_map.py -q --no-cov
-uv run --locked python -m dev_tools.aws_prepare
+git switch --detach v0-rag-qa
+uv run --locked pytest tests/dev_tools/test_aws_pilot.py tests/dev_tools/test_aws_prepare.py tests/dev_tools/test_aws_compare.py -q --no-cov
 uv run --locked python -m dev_tools.aws_prepare --check
 ```
 

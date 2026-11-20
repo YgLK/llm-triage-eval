@@ -1,10 +1,12 @@
 # Archived Docs
 
-This directory holds older planning, spec, and research notes that are still useful for context but are no longer treated as active source-of-truth documents for the repo.
+This directory holds older planning, spec, and research notes that are still useful for context but are no longer treated as active source-of-truth documents for the repo. The code they describe was removed from `main` and is kept at the `v0-rag-qa` tag.
 
 Archived files:
 
 - `ARTIFACT_LAYOUT.md`
+- `AWS_PILOT.md`: commands for the AWS slide experiment tools
+- `CLI_HANDLERS.md`: the documentation Q&A CLI
 - `DESIGN.md`
 - `EVAL_PROGRESS.md`
 - `EXPERIMENTS.md`
@@ -29,6 +31,6 @@ Active docs that should stay easy to find:
 - `docs/TRIAGE_CASE_STUDY.md`
 - `docs/design/incident-triage.md`
 - `docs/KNOWLEDGE_VAULT.md`
-- `docs/CLI_HANDLERS.md`
+- `docs/AWS_CASE_STUDY.md`
 - `docs/MAP.md`
 - `ROADMAP.md`
