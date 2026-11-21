@@ -220,7 +220,7 @@ def verify_fix(
     # every fix is treated the same way.
     cluster.rollout_restart(namespace)
     outcome.rollouts_complete = cluster.wait_for_rollouts_complete(
-        namespace, ROLLOUT_TIMEOUT_SECONDS, scenario.ignore_rollouts
+        namespace, ROLLOUT_TIMEOUT_SECONDS, scenario.ignored_deployments
     )
     after = summarize_objects(cluster.list_fixable_objects(namespace))
 

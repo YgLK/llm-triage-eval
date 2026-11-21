@@ -154,7 +154,8 @@ def test_red_herring_scenario_differs_from_its_plain_twin_only_by_the_exporter()
     assert hard.params == plain.params
     assert hard.inject == plain.inject
     assert hard.expected.objects == plain.expected.objects
-    assert hard.ignore_rollouts == ("report-exporter",)
+    assert hard.unrelated_faults == ("deployment/report-exporter",)
+    assert hard.ignored_deployments == ("report-exporter",)
     names = [doc["metadata"]["name"] for doc in yaml.safe_load_all(hard.manifest)]
     assert "report-exporter" in names
     assert "report-exporter" not in plain.manifest
