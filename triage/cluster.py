@@ -398,7 +398,17 @@ def ensure_registry() -> None:
         "--format",
         "{{.Names}}",
     ).stdout.strip()
-    if running and (REGISTRY_DIR / "credentials.json").exists():
+    # Another checkout, such as a git worktree, may have started the registry
+    # with its own password and auth folder. Reuse it only if it is ours.
+    auth_source = _run(
+        "docker", "inspect", REGISTRY_CONTAINER, "--format",
+        '{{range .Mounts}}{{if eq .Destination "/auth"}}{{.Source}}{{end}}{{end}}',
+    ).stdout.strip()  # fmt: skip
+    if (
+        running
+        and auth_source == str(REGISTRY_DIR.resolve())
+        and (REGISTRY_DIR / "credentials.json").exists()
+    ):
         return
     REGISTRY_DIR.mkdir(parents=True, exist_ok=True)
     password = secrets.token_hex(12)
