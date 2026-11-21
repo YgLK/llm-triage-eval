@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import replace
+from pathlib import Path
 
-from triage.runbooks import RUNBOOK_DIR, chunk_runbook, format_hit, load_chunks
+import pytest
 
-if TYPE_CHECKING:
-    from pathlib import Path
+from triage.runbooks import (
+    RUNBOOK_DIR,
+    chunk_runbook,
+    chunks_sha,
+    format_hit,
+    index_problems,
+    load_chunks,
+)
 
 
 def test_runbook_is_split_per_section_with_its_metadata() -> None:
@@ -62,3 +69,38 @@ def test_corpus_holds_distractors_for_the_pull_secret_scenario() -> None:
     assert holders == ["private-registry.md"]
     # The stale runbook recommends the secret the registry now rejects.
     assert "registry-credentials" in texts["private-registry-2025.md"]
+
+
+def test_index_problems_name_each_difference() -> None:
+    files = load_chunks()
+    assert index_problems(files, files) == []
+    edited = replace(files[0], text=files[0].text + " edited")
+    stale = [edited, *files[2:]]
+    assert index_problems(stale, files) == [
+        f"{files[1].chunk_id} is not indexed",
+        f"{files[0].chunk_id} changed since it was indexed",
+    ]
+    assert index_problems(files, files[1:]) == [
+        f"{files[0].chunk_id} is indexed but no longer in the files"
+    ]
+    assert chunks_sha(stale) != chunks_sha(files)
+    assert chunks_sha(list(reversed(files))) == chunks_sha(files)
+
+
+def test_a_run_with_runbooks_stops_when_the_index_is_stale(monkeypatch) -> None:
+    import triage.harness as harness
+    from triage.arms import CLUSTER_RUNBOOKS
+
+    files = load_chunks()
+    monkeypatch.setattr(harness.runbooks, "indexed_chunks", lambda: files[1:])
+    started = []
+    monkeypatch.setattr(harness.cluster, "ensure_cluster", lambda: started.append(1))
+    with pytest.raises(harness.StaleRunbookIndexError, match="is not indexed"):
+        harness.run(
+            [Path("scenarios/healthy/steady")],
+            [1],
+            1,
+            harness.ModelConfig(model="m", api_key="k", base_url="http://x"),
+            arms=(CLUSTER_RUNBOOKS,),
+        )
+    assert not started

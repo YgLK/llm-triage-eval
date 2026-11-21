@@ -3,16 +3,20 @@
 Usage:
     uv run python -m triage.runbooks index
     uv run python -m triage.runbooks search "REGION_CODE is not a registered region"
+    uv run python -m triage.runbooks check
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import sqlalchemy
 import yaml
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
@@ -154,6 +158,49 @@ def build_index(directory: Path = RUNBOOK_DIR) -> int:
     return len(chunks)
 
 
+def indexed_chunks() -> list[RunbookChunk]:
+    """The chunks stored in the index. Search results are rendered from these."""
+    settings = Settings.load()
+    dsn = normalize_postgres_dsn(settings.require("postgres_dsn", POSTGRES_DSN))
+    query = sqlalchemy.text(
+        "SELECT e.cmetadata FROM langchain_pg_embedding e "
+        "JOIN langchain_pg_collection c ON e.collection_id = c.uuid "
+        "WHERE c.name = :name"
+    )
+    engine = sqlalchemy.create_engine(dsn)
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(query, {"name": COLLECTION}).scalars().all()
+    finally:
+        engine.dispose()
+    return sorted((RunbookChunk(**row) for row in rows), key=lambda c: c.chunk_id)
+
+
+def chunks_sha(chunks: list[RunbookChunk]) -> str:
+    """A hash of what the agent can be shown: every chunk's text and metadata."""
+    ordered = sorted((chunk.__dict__ for chunk in chunks), key=lambda c: c["chunk_id"])
+    return hashlib.sha256(json.dumps(ordered, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def index_problems(indexed: list[RunbookChunk], files: list[RunbookChunk]) -> list[str]:
+    """Differences between the index and the chunks the files produce now."""
+    stored = {chunk.chunk_id: chunk for chunk in indexed}
+    current = {chunk.chunk_id: chunk for chunk in files}
+    problems = [
+        f"{cid} is not indexed" for cid in sorted(current.keys() - stored.keys())
+    ]
+    problems += [
+        f"{cid} is indexed but no longer in the files"
+        for cid in sorted(stored.keys() - current.keys())
+    ]
+    problems += [
+        f"{cid} changed since it was indexed"
+        for cid in sorted(current.keys() & stored.keys())
+        if current[cid] != stored[cid]
+    ]
+    return problems
+
+
 class RunbookSearch:
     """The `search_runbooks` tool, backed by the pgvector collection."""
 
@@ -171,11 +218,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("index")
+    commands.add_parser("check")
     search = commands.add_parser("search")
     search.add_argument("query")
     args = parser.parse_args()
     if args.command == "index":
         print(f"indexed {build_index()} chunks into '{COLLECTION}'")
+    elif args.command == "check":
+        indexed = indexed_chunks()
+        problems = index_problems(indexed, load_chunks())
+        print("\n".join(problems) or f"index matches the files ({chunks_sha(indexed)})")
+        return 1 if problems else 0
     else:
         print(RunbookSearch().search(args.query))
     return 0

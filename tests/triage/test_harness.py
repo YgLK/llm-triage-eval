@@ -306,6 +306,41 @@ def test_a_run_records_its_prompt_and_hash(monkeypatch: Any, tmp_path: Path) -> 
     assert "submit_diagnosis" in prompt
 
 
+def test_a_run_saves_its_inputs_and_their_hashes(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import triage.harness as harness
+
+    runbooks = tmp_path / "runbooks"
+    runbooks.mkdir()
+    (runbooks / "registry.md").write_text("# Registry\nUse secret a.\n")
+    (runbooks / ".DS_Store").write_text("junk")
+    monkeypatch.setattr(harness, "RUNBOOK_DIR", runbooks)
+    _FakeCluster(monkeypatch, tmp_path / "runs")
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")], [1], 1, _config(), arms=ONE_ARM
+    )
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    copied = run_dir / "inputs" / "runbooks"
+    assert (copied / "registry.md").read_text() == "# Registry\nUse secret a.\n"
+    assert not (copied / ".DS_Store").exists()
+    assert (run_dir / "inputs/scenarios/healthy/steady/scenario.yaml").exists()
+    assert manifest["runbooks_sha"] == harness.tree_sha(copied)
+    assert manifest["scenarios_sha"] == harness.tree_sha(run_dir / "inputs/scenarios")
+
+
+def test_the_input_hash_changes_with_a_file_and_its_name(tmp_path: Path) -> None:
+    from triage.harness import tree_sha
+
+    (tmp_path / "a.md").write_text("x")
+    before = tree_sha(tmp_path)
+    (tmp_path / "a.md").write_text("y")
+    changed = tree_sha(tmp_path)
+    (tmp_path / "a.md").rename(tmp_path / "b.md")
+    assert len({before, changed, tree_sha(tmp_path)}) == 3
+
+
 def test_a_broken_run_is_recorded_as_invalid_and_the_rest_go_on(
     monkeypatch: Any, tmp_path: Path
 ) -> None:

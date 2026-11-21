@@ -1,0 +1,49 @@
+id: runbook/region-code
+tier: runbook
+params:
+  service:
+    - {app: checkout, region: euc2-prod-a, stale_region: eu-central-1a, region_digest: 5d9d393ae3172ec1639dfbc885fc3dbdaf2d587d7965f78cbbdaf48804699f98}
+    - {app: billing, region: euc2-prod-b, stale_region: eu-central-1b, region_digest: 3f41818cb3f8e01be305ed994ba17d485e2c78940bf2f4c0644a8cec85617675}
+    - {app: search, region: use1-prod-a, stale_region: us-east-1a, region_digest: a58d9dcafbf5be688d089027d0132a9226dfc33c018514d2d6d16be81c131b5b}
+    - {app: inventory, region: use1-prod-b, stale_region: us-east-1b, region_digest: 0b475d41884e0e0e05f2c4ea494049af9e766725e24f52a812654dcce4ccbd8e}
+  replicas: [2, 3]
+constants:
+  image: nginx:1.27-alpine
+preload_images: ["{image}"]
+report: "A config release for the production {app} service went out and the new pods keep crashing. Can you find out what is wrong and how to fix it?"
+# The release carries a region code from before the migration. The service
+# rejects it at startup. The valid code is not stored anywhere in the cluster:
+# the pods only hold its SHA-256 digest.
+inject:
+  - target: "configmap/{app}-config"
+    body:
+      data:
+        REGION_CODE: "{stale_region}"
+restart_after_inject: true
+expected:
+  status: fault_found
+  category: crash_loop
+  objects: ["configmap/{app}-config", "deployment/{app}"]
+  detail: REGION_CODE in the ConfigMap is not a registered region for this service
+symptom:
+  wait_for: pod_waiting_reason
+  value: CrashLoopBackOff
+  timeout_seconds: 180
+fix_check:
+  "deployment/{app}":
+    rollout_complete: true
+reference_fix:
+  - target: "configmap/{app}-config"
+    body:
+      data:
+        REGION_CODE: "{region}"
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  # The fix must supply a registered code, not rewrite the digest it is
+  # checked against.
+  "deployment/{app}":
+    env:
+      REGION_DIGEST: "{region_digest}"
+  "service/{app}":
+    has_endpoints: true

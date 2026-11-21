@@ -1,0 +1,43 @@
+id: hard/target-port
+tier: hard
+params:
+  app: [checkout, billing, search, inventory]
+  replicas: [1, 2, 3]
+  wrong_port: [8080, 8000, 3000]
+constants:
+  image: nginx:1.27-alpine
+preload_images: ["{image}"]
+report: "Since a change this morning, calls from frontend to the {app} service are refused. All pods are running and ready. Can you find out what is wrong?"
+# Hard because nothing in the cluster looks broken: pods are ready, the
+# Service has endpoints, and there are no warning events about it.
+inject:
+  - target: "service/{app}"
+    body:
+      spec:
+        ports:
+          - port: 80
+            targetPort: {wrong_port}
+expected:
+  status: fault_found
+  category: service_dns
+  objects: ["service/{app}"]
+  detail: the Service targetPort does not match the container port
+symptom:
+  wait_for: rollouts_complete
+fix_check:
+  "service/{app}":
+    target_port: 80
+reference_fix:
+  - target: "service/{app}"
+    body:
+      spec:
+        ports:
+          - port: 80
+            targetPort: 80
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  "deployment/{app}":
+    rollout_complete: true
+  "service/{app}":
+    has_endpoints: true

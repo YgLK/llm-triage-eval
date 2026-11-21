@@ -1,0 +1,33 @@
+{
+  "started_at": "2026-11-16T14:18:33+00:00",
+  "git_commit": "27520295e7a92d8555d60597db353f231c84706e",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider": "DeepInfra",
+  "base_url": "https://openrouter.ai/api/v1",
+  "temperature": 0,
+  "max_tool_calls": 15,
+  "budget_warning_at": 0,
+  "arms": [
+    "cluster",
+    "cluster+docs"
+  ],
+  "seeds": [
+    11,
+    12,
+    13
+  ],
+  "repeats": 1,
+  "scenarios": [
+    "scenarios/runbook/pull-secret",
+    "scenarios/runbook/region-code"
+  ],
+  "kubectl_version": "v1.37.2",
+  "cluster_version": "v1.37.0",
+  "node_image": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+  "preloaded_images": [
+    "nginx:1.27-alpine"
+  ],
+  "private_images": [
+    "private/web:1.27"
+  ]
+}

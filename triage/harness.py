@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import subprocess
 import threading
 import time
@@ -19,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from triage import cluster, prompts
+from triage import cluster, prompts, runbooks
 from triage.agent import (
     SUBMIT_SCHEMA,
     ModelUnavailableError,
@@ -31,7 +32,7 @@ from triage.docs import DOCS_SCHEMA, default_search
 from triage.fix import verify_fix
 from triage.result import RunResult, read_results, write_results
 from triage.rules import diagnose as diagnose_with_rules
-from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
+from triage.runbooks import RUNBOOK_DIR, SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
 from triage.scenario_setup import InvalidScenarioError, prepare, rbac_self_check
 from triage.scoring import evidence_validity, score_diagnosis, usage
@@ -266,6 +267,65 @@ def prompt_sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
+def _input_files(root: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in root.rglob("*")
+        if path.is_file()
+        and not any(
+            part.startswith(".") or part == "__pycache__"
+            for part in path.relative_to(root).parts
+        )
+    )
+
+
+def tree_sha(root: Path) -> str:
+    """A hash of every file under root, names included. Dotfiles are skipped."""
+    digest = hashlib.sha256()
+    for path in _input_files(root):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    return digest.hexdigest()[:12]
+
+
+class StaleRunbookIndexError(RuntimeError):
+    """The runbook index doesn't match the runbook files."""
+
+
+def check_runbook_index() -> str:
+    """Stop before any run if the index differs from the runbook files.
+
+    The agent's search results come from the chunks stored in the index, so
+    the saved copy of the files describes a run only if the two match.
+    Returns the hash of the indexed chunks.
+    """
+    indexed = runbooks.indexed_chunks()
+    problems = runbooks.index_problems(indexed, runbooks.load_chunks(RUNBOOK_DIR))
+    if problems:
+        raise StaleRunbookIndexError(
+            "the runbook index is out of date; run `uv run python -m triage.runbooks "
+            "index`:\n  " + "\n  ".join(problems)
+        )
+    return runbooks.chunks_sha(indexed)
+
+
+def save_inputs(run_dir: Path, sources: dict[str, Path]) -> dict[str, str]:
+    """Copy each input folder into run_dir/inputs and return its hash by name.
+
+    With the copies, `diff -r` between two run folders shows what changed,
+    without needing the git history.
+    """
+    hashes = {}
+    for name, root in sources.items():
+        target = run_dir / "inputs" / name
+        for path in _input_files(root):
+            destination = target / path.relative_to(root)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+        hashes[f"{name}_sha"] = tree_sha(root)
+    return hashes
+
+
 @dataclass(frozen=True)
 class _Job:
     directory: Path
@@ -326,12 +386,14 @@ def run(
     keep_namespaces: bool = False,
     arms: tuple[Arm, ...] = DEFAULT_ARMS,
     workers: int = 1,
+    scenario_root: Path = Path("scenarios"),
 ) -> Path:
     """Run every scenario, seed, arm and repeat. Returns the run folder.
 
     Each run has its own namespace, so `workers` runs can go at once. Results
     are written in the order runs finish.
     """
+    index_sha = check_runbook_index() if any(arm.runbooks for arm in arms) else None
     cluster.ensure_cluster()
     kubectl_version, cluster_version = cluster.check_version_skew()
     images = sorted(
@@ -357,7 +419,7 @@ def run(
 
     run_dir = OUTPUT_ROOT / datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {
+    manifest: dict[str, Any] = {
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": _git_commit(),
         "model": config.model,
@@ -379,6 +441,11 @@ def run(
         "preloaded_images": images,
         "private_images": [name for _, name in private_images],
     }
+    if index_sha:
+        manifest["runbook_index_sha"] = index_sha
+    manifest |= save_inputs(
+        run_dir, {"scenarios": scenario_root, "runbooks": RUNBOOK_DIR}
+    )
     if any(arm.uses_model for arm in arms):
         prompt = prompt_text()
         manifest["prompt_version"] = prompts.PROMPT_VERSION
@@ -556,6 +623,7 @@ def main() -> int:
         args.keep_namespaces,
         arms,
         args.workers,
+        args.scenarios,
     )
     print((run_dir / "summary.md").read_text())
     print(f"run folder: {run_dir}")
