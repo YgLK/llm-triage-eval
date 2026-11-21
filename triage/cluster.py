@@ -21,7 +21,15 @@ NODE_CONTAINER = f"{CLUSTER_NAME}-control-plane"
 REGISTRY_CONTAINER = f"{CLUSTER_NAME}-registry"
 REGISTRY_HOST = "localhost:5000"
 REGISTRY_USER = "triage-pull"
-REGISTRY_DIR = ADMIN_KUBECONFIG.parent / "registry"
+# The registry belongs to the kind cluster, and there is one cluster per
+# machine, so its password lives outside any checkout. Every checkout and git
+# worktree then shares one registry instead of replacing another's.
+REGISTRY_DIR = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "llm-triage-eval"
+    / CLUSTER_NAME
+    / "registry"
+)
 MAX_MINOR_SKEW = 1
 SYSTEM_NAMESPACE = "triage-system"
 AGENT_SERVICE_ACCOUNT = "triage-agent"
@@ -123,10 +131,23 @@ def _run(*command: str) -> subprocess.CompletedProcess[str]:
 
 
 def ensure_cluster() -> None:
-    """Create the kind cluster from the pinned config if it isn't running."""
-    if CLUSTER_NAME in _run("kind", "get", "clusters").stdout.split():
-        return
+    """Create the kind cluster from the pinned config if it isn't running.
+
+    A checkout that didn't create the cluster, such as a git worktree, gets
+    its own copy of the admin kubeconfig from kind.
+    """
     ADMIN_KUBECONFIG.parent.mkdir(parents=True, exist_ok=True)
+    if CLUSTER_NAME in _run("kind", "get", "clusters").stdout.split():
+        if not ADMIN_KUBECONFIG.exists():
+            exported = _run(
+                "kind", "export", "kubeconfig", "--name", CLUSTER_NAME,
+                "--kubeconfig", str(ADMIN_KUBECONFIG),
+            )  # fmt: skip
+            if exported.returncode != 0:
+                raise RuntimeError(
+                    f"kind export kubeconfig failed: {exported.stderr.strip()}"
+                )
+        return
     result = _run(
         "kind",
         "create",
@@ -388,7 +409,7 @@ def ensure_registry() -> None:
     Sharing the node's network makes the registry reachable as localhost:5000
     from containerd, which pulls from localhost over plain HTTP without any
     extra node configuration. The test password is generated here and kept in
-    the git-ignored output folder.
+    REGISTRY_DIR, outside the repository.
     """
     running = _run(
         "docker",
@@ -398,8 +419,8 @@ def ensure_registry() -> None:
         "--format",
         "{{.Names}}",
     ).stdout.strip()
-    # Another checkout, such as a git worktree, may have started the registry
-    # with its own password and auth folder. Reuse it only if it is ours.
+    # A registry started before REGISTRY_DIR moved out of the repository
+    # mounts a checkout's own auth folder and password. Reuse only ours.
     auth_source = _run(
         "docker", "inspect", REGISTRY_CONTAINER, "--format",
         '{{range .Mounts}}{{if eq .Destination "/auth"}}{{.Source}}{{end}}{{end}}',
