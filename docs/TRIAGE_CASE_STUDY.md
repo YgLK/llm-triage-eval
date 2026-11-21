@@ -66,15 +66,18 @@ A test is one scenario on one seed: 2 scenarios and 3 seeds give 6 tests per tie
 | Runbook | 0/6 | 6/6 | 0/6 | 4/6 |
 | Hard | 6/6 | 6/6 | 6/6 | 5/6 |
 
-The same results counted per run. Each test has 3 repeats, except the runbook tier without runbooks, which has 1 by design, and one test of `all` on the runbook tier, which lost a run. One repeat is enough there: without the runbook the fix can't succeed, so the test fails on its first repeat and more repeats could not change that.
+Each test has 3 repeats. Every test passed or failed on all of its repeats, except these four:
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
-|---|---|---|---|---|
-| Plain | 18/18 | 18/18 | 18/18 | 17/18 |
-| Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
-| Hard | 18/18 | 18/18 | 18/18 | 17/18 |
+| Arm | Test (scenario, seed) | Repeats with a successful fix | What went wrong in the others |
+|---|---|---|---|
+| `all` | `runbook/pull-secret`, 11 | 1 of 3 | Patch rejected twice: it also patched the ServiceAccount |
+| `all` | `runbook/pull-secret`, 13 | 2 of 3 | Patch rejected: it also patched the ServiceAccount |
+| `all` | `image-pull/wrong-tag`, 12 | 2 of 3 | Patch rejected: invalid JSON |
+| `all` | `hard/red-herring`, 13 | 2 of 3 | Fault still present: `spec` misspelled as `spac` |
 
-The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 17/17 runs and 6/6 tests. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
+The 12 runbook-tier tests of `cluster` and `cluster+docs` ran 1 repeat each, by design. Without the runbook the fix can't succeed, so one failed repeat already fails the test. All 12 failed: 8 left the fault in place and 4 were rejected. One test of `all`, `runbook/pull-secret` on seed 12, lost a run to a validator crash and passed its other 2 repeats.
+
+The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 6/6 tests. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
 
 ### Diagnosis accuracy
 
