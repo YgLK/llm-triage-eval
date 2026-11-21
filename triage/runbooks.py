@@ -21,6 +21,7 @@ import yaml
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from langchain_postgres import PGVector
+from langchain_postgres.vectorstores import DistanceStrategy
 from pydantic import SecretStr
 
 from triage.settings import (
@@ -33,6 +34,21 @@ from triage.settings import (
 RUNBOOK_DIR = Path("runbooks")
 COLLECTION = "triage_runbooks"
 TOP_K = 4
+DISTANCE = DistanceStrategy.COSINE
+
+
+def retrieval_settings() -> dict[str, Any]:
+    """Everything besides the chunks that decides which ones a query returns.
+
+    Stored in the index when it is built, recorded in each run's manifest, and
+    compared before a run.
+    """
+    return {
+        "embedding_model": Settings.load().embedding_model,
+        "top_k": TOP_K,
+        "distance": DISTANCE.value,
+    }
+
 
 _FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
@@ -144,6 +160,7 @@ def _vectorstore(collection_metadata: dict[str, Any] | None = None) -> PGVector:
         ),
         collection_name=COLLECTION,
         collection_metadata=collection_metadata,
+        distance_strategy=DISTANCE,
         use_jsonb=True,
         create_extension=True,
     )
@@ -152,9 +169,7 @@ def _vectorstore(collection_metadata: dict[str, Any] | None = None) -> PGVector:
 def build_index(directory: Path = RUNBOOK_DIR) -> int:
     """Rebuild the runbook collection from scratch. Returns the chunk count."""
     chunks = load_chunks(directory)
-    # Recorded so a check can tell whether queries use the model the vectors
-    # were built with.
-    store = _vectorstore({"embedding_model": Settings.load().embedding_model})
+    store = _vectorstore(retrieval_settings())
     store.delete_collection()
     store.create_collection()
     documents = [
@@ -172,8 +187,8 @@ class StoredIndex:
     chunks: list[RunbookChunk]
     # chunk_id -> the text its vector was computed from.
     embedded: dict[str, str]
-    # None for an index built before the model was recorded.
-    embedding_model: str | None
+    # The retrieval settings it was built with; {} if it records none.
+    retrieval: dict[str, Any]
 
 
 def read_index() -> StoredIndex:
@@ -202,7 +217,7 @@ def read_index() -> StoredIndex:
     return StoredIndex(
         chunks=chunks,
         embedded={row.cmetadata["chunk_id"]: row.document for row in rows},
-        embedding_model=(meta or {}).get("embedding_model"),
+        retrieval={key: (meta or {}).get(key) for key in retrieval_settings()},
     )
 
 
@@ -213,17 +228,18 @@ def chunks_sha(chunks: list[RunbookChunk]) -> str:
 
 
 def index_problems(
-    index: StoredIndex, files: list[RunbookChunk], embedding_model: str
+    index: StoredIndex, files: list[RunbookChunk], retrieval: dict[str, Any]
 ) -> list[str]:
     """Differences between the index and what the files and settings produce now."""
     problems = []
-    if index.embedding_model is None:
-        problems.append("the index does not record its embedding model")
-    elif index.embedding_model != embedding_model:
-        problems.append(
-            f"the index was built with {index.embedding_model}, "
-            f"but queries use {embedding_model}"
-        )
+    for key, value in retrieval.items():
+        built = index.retrieval.get(key)
+        if built is None:
+            problems.append(f"the index does not record its {key}")
+        elif built != value:
+            problems.append(
+                f"the index was built with {key} {built}, but queries use {value}"
+            )
     stored = {chunk.chunk_id: chunk for chunk in index.chunks}
     current = {chunk.chunk_id: chunk for chunk in files}
     problems += [
@@ -266,11 +282,11 @@ def main() -> int:
         print(f"indexed {build_index()} chunks into '{COLLECTION}'")
     elif args.command == "check":
         index = read_index()
-        model = Settings.load().embedding_model
-        problems = index_problems(index, load_chunks(), model)
+        retrieval = retrieval_settings()
+        problems = index_problems(index, load_chunks(), retrieval)
         print(
             "\n".join(problems)
-            or f"index matches the files ({chunks_sha(index.chunks)}, {model})"
+            or f"index matches the files ({chunks_sha(index.chunks)}, {retrieval})"
         )
         return 1 if problems else 0
     else:

@@ -292,23 +292,28 @@ class StaleRunbookIndexError(RuntimeError):
     """The runbook index doesn't match the runbook files."""
 
 
-def check_runbook_index() -> tuple[str, str]:
+def check_runbook_index() -> dict[str, Any]:
     """Stop before any run if the index differs from the files or the settings.
 
     The agent's search results come from the chunks stored in the index, and
-    which chunks come back depends on the embedding model. The saved copy of
-    the files describes a run only if all of it matches. Returns the hash of
-    the indexed chunks and the embedding model.
+    which chunks come back depends on the retrieval settings. The saved copy
+    of the files describes a run only if all of it matches. Returns what the
+    manifest records: the indexed chunks' hash and the retrieval settings.
     """
     index = runbooks.read_index()
-    model = Settings.load().embedding_model
-    problems = runbooks.index_problems(index, runbooks.load_chunks(RUNBOOK_DIR), model)
+    retrieval = runbooks.retrieval_settings()
+    problems = runbooks.index_problems(
+        index, runbooks.load_chunks(RUNBOOK_DIR), retrieval
+    )
     if problems:
         raise StaleRunbookIndexError(
             "the runbook index is out of date; run `uv run python -m triage.runbooks "
             "index`:\n  " + "\n  ".join(problems)
         )
-    return runbooks.chunks_sha(index.chunks), model
+    return {
+        "runbook_index_sha": runbooks.chunks_sha(index.chunks),
+        "retrieval": retrieval,
+    }
 
 
 def save_inputs(run_dir: Path, sources: dict[str, Path]) -> dict[str, str]:
@@ -444,7 +449,7 @@ def run(
         "private_images": [name for _, name in private_images],
     }
     if index:
-        manifest["runbook_index_sha"], manifest["embedding_model"] = index
+        manifest |= index
     manifest |= save_inputs(
         run_dir, {"scenarios": scenario_root, "runbooks": RUNBOOK_DIR}
     )

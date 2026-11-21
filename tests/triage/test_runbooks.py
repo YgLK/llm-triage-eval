@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -75,25 +76,31 @@ def test_corpus_holds_distractors_for_the_pull_secret_scenario() -> None:
 
 
 MODEL = "openai/text-embedding-3-small"
+RETRIEVAL = {"embedding_model": MODEL, "top_k": 4, "distance": "cosine"}
 
 
 def _index(
-    chunks: list[RunbookChunk], model: str | None = MODEL, **embedded: str
+    chunks: list[RunbookChunk],
+    retrieval: dict[str, Any] | None = None,
+    embedded: dict[str, str] | None = None,
 ) -> StoredIndex:
     texts = {chunk.chunk_id: embedded_text(chunk) for chunk in chunks}
-    return StoredIndex(chunks=chunks, embedded=texts | embedded, embedding_model=model)
+    built = RETRIEVAL if retrieval is None else retrieval
+    return StoredIndex(
+        chunks=chunks, embedded=texts | (embedded or {}), retrieval=built
+    )
 
 
 def test_index_problems_name_each_difference() -> None:
     files = load_chunks()
-    assert index_problems(_index(files), files, MODEL) == []
+    assert index_problems(_index(files), files, RETRIEVAL) == []
     edited = replace(files[0], text=files[0].text + " edited")
     stale = [edited, *files[2:]]
-    assert index_problems(_index(stale), files, MODEL) == [
+    assert index_problems(_index(stale), files, RETRIEVAL) == [
         f"{files[1].chunk_id} is not indexed",
         f"{files[0].chunk_id} changed since it was indexed",
     ]
-    assert index_problems(_index(files), files[1:], MODEL) == [
+    assert index_problems(_index(files), files[1:], RETRIEVAL) == [
         f"{files[0].chunk_id} is indexed but no longer in the files"
     ]
     assert chunks_sha(stale) != chunks_sha(files)
@@ -102,15 +109,19 @@ def test_index_problems_name_each_difference() -> None:
 
 def test_index_problems_catch_stale_vectors_and_another_model() -> None:
     files = load_chunks()
-    old_vector = _index(files, **{files[0].chunk_id: "old text"})
-    assert index_problems(old_vector, files, MODEL) == [
+    old_vector = _index(files, embedded={files[0].chunk_id: "old text"})
+    assert index_problems(old_vector, files, RETRIEVAL) == [
         f"{files[0].chunk_id} was embedded from different text"
     ]
-    assert index_problems(_index(files, "other/model"), files, MODEL) == [
-        f"the index was built with other/model, but queries use {MODEL}"
+    other = RETRIEVAL | {"embedding_model": "other/model", "top_k": 8}
+    assert index_problems(_index(files, other), files, RETRIEVAL) == [
+        f"the index was built with embedding_model other/model, but queries use {MODEL}",
+        "the index was built with top_k 8, but queries use 4",
     ]
-    assert index_problems(_index(files, None), files, MODEL) == [
-        "the index does not record its embedding model"
+    unrecorded = {"embedding_model": MODEL, "top_k": None, "distance": None}
+    assert index_problems(_index(files, unrecorded), files, RETRIEVAL) == [
+        "the index does not record its top_k",
+        "the index does not record its distance",
     ]
 
 
