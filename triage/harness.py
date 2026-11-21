@@ -19,12 +19,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from triage import cluster
+from triage import cluster, prompts
 from triage.agent import (
-    FINAL_PROMPT,
     SUBMIT_SCHEMA,
-    SYSTEM_PROMPT,
-    TEXT_FALLBACK_PROMPT,
     ModelUnavailableError,
     endpoint_snapshot,
     run_agent,
@@ -246,17 +243,18 @@ def _git_commit() -> str:
 
 
 def prompt_text() -> str:
-    """The fixed text the model is given in any arm: prompts and tool schemas.
+    """Everything fixed the model is told in any arm: the prompts and tool schemas.
 
-    Its hash identifies the prompt version of a run without relying on git
-    history. Per-run text (namespace, incident report) and the short repair
-    messages in the agent loop are not included.
+    Hashed into the manifest as a check on PROMPT_VERSION. Per-run values
+    (namespace, incident report) and tool error strings are not included.
     """
     tools = [*TOOL_SCHEMAS, SEARCH_SCHEMA, DOCS_SCHEMA, SUBMIT_SCHEMA]
     sections = [
-        ("System prompt", SYSTEM_PROMPT),
-        ("Final prompt (budget used up)", FINAL_PROMPT),
-        ("Text fallback prompt", TEXT_FALLBACK_PROMPT),
+        ("System prompt", prompts.SYSTEM_PROMPT),
+        ("User message", prompts.USER_PROMPT),
+        ("Budget warning", prompts.BUDGET_WARNING),
+        ("Final prompt (budget used up)", prompts.FINAL_PROMPT),
+        ("Text fallback prompt", prompts.TEXT_FALLBACK_PROMPT),
         ("Tools", json.dumps(tools, indent=2, sort_keys=True)),
     ]
     return "".join(
@@ -383,9 +381,11 @@ def run(
     }
     if any(arm.uses_model for arm in arms):
         prompt = prompt_text()
+        manifest["prompt_version"] = prompts.PROMPT_VERSION
         manifest["prompt_sha"] = prompt_sha(prompt)
         (run_dir / "prompt.md").write_text(
-            f"# Prompt `{manifest['prompt_sha']}`\n\n{prompt}", encoding="utf-8"
+            f"# Prompt {prompts.PROMPT_VERSION} (`{manifest['prompt_sha']}`)\n\n{prompt}",
+            encoding="utf-8",
         )
         manifest["provider_endpoints"] = endpoint_snapshot(
             config.base_url, config.model, config.provider

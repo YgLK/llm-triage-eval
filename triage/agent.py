@@ -11,6 +11,14 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from triage.prompts import (
+    BUDGET_WARNING,
+    FINAL_PROMPT,
+    SYSTEM_PROMPT,
+    TEXT_FALLBACK_PROMPT,
+    USER_PROMPT,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -22,17 +30,6 @@ CATEGORIES = [
     "service_dns",
     "storage",
 ]
-
-SYSTEM_PROMPT = """You are an on-call engineer diagnosing one incident in a single Kubernetes namespace.
-
-Investigate with the tools. They are read-only and scoped to the incident namespace.
-Find the root cause, not only the symptom. Base every claim on tool output you have seen.
-When you have enough evidence, or you can't make progress, call submit_diagnosis exactly once.
-
-Rules for the proposed fix:
-- It is a patch a human will review. You can't apply anything yourself.
-- Never delete resources, change replica counts, or change probes unless the probe is the fault.
-- Use status "no_fault" if nothing is broken, and "unknown" if the evidence doesn't support a diagnosis."""
 
 SUBMIT_SCHEMA: dict[str, Any] = {
     "type": "function",
@@ -107,18 +104,6 @@ MAX_NUDGES = 2
 # calls were left lowered accuracy (see the wiki's incident triage decisions).
 BUDGET_WARNING_AT = 0
 MAX_OUTPUT_TOKENS = 4000
-TEXT_FALLBACK_PROMPT = (
-    "Your submit_diagnosis calls had no usable arguments. Reply with one JSON object "
-    "and nothing else, using these keys: status (fault_found, no_fault or unknown), "
-    "category, object (kind/name), evidence (a list of {source, ref, quote}) and "
-    "proposed_fix ({description, patches: [{target, patch}]}). Leave out category, "
-    "object and proposed_fix unless status is fault_found."
-)
-FINAL_PROMPT = (
-    "Stop investigating and call submit_diagnosis now. Fill in status, and for a "
-    "fault also category, object, evidence and proposed_fix, from what you have "
-    'already seen. Use status "unknown" if the evidence does not support a diagnosis.'
-)
 # Statuses that mean the endpoint is busy or down. Any 5xx counts, including
 # Cloudflare's 520 to 524, so an outage is never scored as a failed run.
 RETRY_STATUSES = {408, 429}
@@ -500,10 +485,7 @@ def _budget_message(
         return FINAL_PROMPT
     if 0 < remaining <= warning_at and not state.warned:
         state.warned = True
-        return (
-            f"You have {remaining} tool calls left. Use them only if you need them, "
-            "then call submit_diagnosis with the conclusion your evidence supports."
-        )
+        return BUDGET_WARNING.format(remaining=remaining)
     return None
 
 
@@ -535,9 +517,8 @@ def run_agent(
         {"role": "system", "content": SYSTEM_PROMPT},
         {
             "role": "user",
-            "content": (
-                f"Namespace: {namespace}\nReport: {report}\n"
-                f"You have at most {max_tool_calls} tool calls before you must submit."
+            "content": USER_PROMPT.format(
+                namespace=namespace, report=report, max_tool_calls=max_tool_calls
             ),
         },
     ]

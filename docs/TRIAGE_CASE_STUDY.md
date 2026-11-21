@@ -155,7 +155,7 @@ uv run python -m triage.harness --reference-fix --seeds 1
 uv run python -m triage.harness --seeds 1 --only image-pull
 ```
 
-The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/triage/runs/` with a manifest (model, provider, prompt hash, git commit, node image), the prompt itself in `prompt.md`, one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it. The system prompt and tool schemas are the same for every run in a folder, so they are written once, to `prompt.md`.
+The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/triage/runs/` with a manifest (model, provider, prompt version and hash, git commit, node image), the prompt itself in `prompt.md`, one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it. The system prompt and tool schemas are the same for every run in a folder, so they are written once, to `prompt.md`.
 
 ## Limits
 
