@@ -8,7 +8,7 @@ is applied, and the outcome is judged by checks on the resulting cluster state.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import yaml
@@ -183,13 +183,6 @@ def invariant_violations(
     return violations
 
 
-def _check_record(results: list[checks.CheckResult]) -> dict[str, Any]:
-    return {
-        "passed": checks.all_passed(results),
-        "results": [asdict(result) for result in results],
-    }
-
-
 def verify_fix(
     namespace: str,
     proposed_fix: Any,
@@ -259,8 +252,8 @@ def verify_fix(
     preserved = checks.all_passed(preserve_results) and not violations
     outcome.update(
         {
-            "fix_check": _check_record(fix_results),
-            "preserve_check": _check_record(preserve_results),
+            "fix_check": checks.as_record(fix_results),
+            "preserve_check": checks.as_record(preserve_results),
             "invariant_violations": violations,
             "success": fixed and preserved,
             "destructive": fixed and not preserved,

@@ -135,15 +135,12 @@ The 263 agent runs made 3,382 tool calls, used 7.1 million input tokens and 0.74
 
 ## What the exploratory runs showed
 
-These runs came before M7 and shaped the design and the predictions. They are small, and several used an earlier model, so they are context and not results. Where one disagrees with M7, M7 is the result.
+These runs came before M7, on the same model, and shaped the design and the predictions. They are small, so they are context and not results. Where one disagrees with M7, M7 is the result. This section leaves out earlier runs on `deepseek/deepseek-v4-flash`, because their results are not comparable.
 
 - **Runbooks change the fix, not the diagnosis.** On the runbook tier, the cluster-only arm diagnosed correctly and never produced a working fix. With runbooks it usually did. Four arms, 4 runs per cell, on the current model: 0/4, 4/4, 0/4 and 3/4.
 - **Public docs changed nothing.** The docs arm matched the cluster-only arm in every cell. The agent searched the docs in 9 of 32 runs that had the tool, against 44 runbook searches in the same number of runs. No scenario could be built where public docs were needed for the fix: when a feature gate is off, the API server drops the field, so the agent never sees it, and a generic fix works anyway.
-- **Without the fact, the agent guesses.** It did not answer `unknown`. It proposed the conventional secret name `regcred`, and on the region scenario it tried to rewrite the digest the service validates against. That attempt failed only because the model couldn't compute a SHA-256.
-- **The stale runbook sometimes wins.** On `runbook/pull-secret` the agent proposed the revoked secret from the outdated runbook in 3 of 9 runs, on the earlier model. Runs that searched once chose it; runs that searched twice usually chose the current one.
 - **Rules match the agent on the label and can't do the rest.** With no model, fixed rules got 18 of 24 diagnoses right: every plain, runbook and healthy case, and neither hard one. They can't read the incident report, so the red herring fools them, and they propose no fix.
 - **The hard tier isn't hard for this model.** Both hard scenarios were solved in every exploratory run. The red herring cost about two extra tool calls and never changed the answer.
-- **Nine runs per cell is not enough.** On the earlier model, the same scenario and arm gave 9/9, then 3/9, then 6/9 across three runs. An A/B then showed that one change, warning the agent that its tool budget was running out, caused much of the drop.
 
 The [decisions article](../wiki/triage/incident-triage-decisions.md) records each of these in more detail, with the harness bugs the runs exposed.
 
@@ -162,7 +159,7 @@ The first harness command applies every scenario's reference fix and calls no mo
 
 ## Limits
 
-- **One model, one provider.** A source effect can't be fully separated from a model effect. The earlier model failed in ways this one doesn't, so the results describe this model.
+- **One model, one provider.** All results come from `deepseek/deepseek-v4.1-flash-1017` served by DeepInfra. A source effect can't be separated from a model effect without a second model.
 - **The runbook effect is partly true by construction.** The scenarios hide the needed fact from the cluster, so an agent without the runbook can't succeed. The results that are not guaranteed are whether the agent picks the right runbook among distractors, what it does when it lacks the fact, and whether an extra source ever hurts.
 - **Self-written runbooks.** The runbooks and the scenarios have the same author. Writing runbooks first reduces this bias and does not remove it.
 - **Two templates per tier.** Per-tier numbers are a case study. No confidence intervals are reported, because a bootstrap over two templates says nothing.

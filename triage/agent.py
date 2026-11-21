@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -119,6 +121,39 @@ FINAL_PROMPT = (
 )
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 RETRY_DELAY_SECONDS = 3
+# A server's Retry-After is honored up to this cap, so a bad value can't hang a run.
+MAX_RETRY_AFTER_SECONDS = 120
+
+
+def _retry_after(response: httpx.Response | None) -> float | None:
+    """Seconds the server asked us to wait, from a Retry-After header, if any.
+
+    The header holds either seconds or an HTTP date. OpenRouter may send it
+    on 429 and 503; when it is missing or unreadable, the fixed delay applies.
+    """
+    value = response.headers.get("retry-after") if response is not None else None
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            moment = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        seconds = (moment - datetime.now(UTC)).total_seconds()
+    return min(max(seconds, 0.0), MAX_RETRY_AFTER_SECONDS)
+
+
+def _limit_headers(response: httpx.Response | None) -> dict[str, str]:
+    """The headers that explain a rate limit, kept for the trace."""
+    if response is None:
+        return {}
+    return {
+        name: value
+        for name, value in response.headers.items()
+        if name.lower() == "retry-after" or name.lower().startswith("x-ratelimit")
+    }
 
 
 def submission_error(arguments: Any) -> str | None:
@@ -147,7 +182,15 @@ def submission_error(arguments: Any) -> str | None:
     return None
 
 
-class ModelAccessError(RuntimeError):
+class ModelUnavailableError(RuntimeError):
+    """The pinned model can't be reached, so no run can be scored.
+
+    Scoring these runs as wrong answers would blame the agent for the
+    infrastructure, so the evaluation stops instead.
+    """
+
+
+class ModelAccessError(ModelUnavailableError):
     """The model provider refused the request for an account reason.
 
     Out of credits, a bad key or a forbidden model. Retrying or moving on to
@@ -155,7 +198,15 @@ class ModelAccessError(RuntimeError):
     """
 
 
+class ModelRoutingError(ModelUnavailableError):
+    """No endpoint matches the pin: the host stopped serving the model or
+    stopped reporting the required precision."""
+
+
 ACCESS_ERROR_STATUSES = {401, 402, 403}
+# OpenRouter answers "No endpoints found" with 404 when routing filters out
+# every endpoint, for example after the pinned host changes its precision.
+ROUTING_ERROR_STATUSES = {404}
 
 
 @dataclass(frozen=True)
@@ -194,7 +245,10 @@ def _call_model(
         if response is not None and response.status_code not in RETRY_STATUSES:
             break
         if attempt + 1 < MODEL_ATTEMPTS:
-            time.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
+            wait = _retry_after(response)
+            time.sleep(
+                wait if wait is not None else RETRY_DELAY_SECONDS * (attempt + 1)
+            )
     latency = round(time.monotonic() - started, 2)
     if response is not None and response.status_code in ACCESS_ERROR_STATUSES:
         trace({"type": "model_error", "step": step, "status": response.status_code})
@@ -202,17 +256,56 @@ def _call_model(
             f"the model provider returned HTTP {response.status_code}; "
             "check the account's credits and API key"
         )
-    if response is None or response.status_code != 200:
+    if response is not None and response.status_code in ROUTING_ERROR_STATUSES:
         trace(
             {
                 "type": "model_error",
                 "step": step,
-                "status": response.status_code if response is not None else None,
+                "status": response.status_code,
+                "body": response.text[:1000],
+            }
+        )
+        raise ModelRoutingError(
+            f"no endpoint matches the pinned provider (HTTP {response.status_code}): "
+            f"{response.text[:300]}"
+        )
+    if response is None or response.status_code in RETRY_STATUSES:
+        status = response.status_code if response is not None else None
+        trace(
+            {
+                "type": "model_error",
+                "step": step,
+                "status": status,
                 "body": response.text[:1000] if response is not None else error,
+                # Recorded to learn what OpenRouter actually sends on a limit.
+                "headers": _limit_headers(response),
+            }
+        )
+        raise ModelUnavailableError(
+            f"the model provider was unavailable after {MODEL_ATTEMPTS} attempts "
+            f"({f'HTTP {status}' if status else error})"
+        )
+    if response.status_code != 200:
+        trace(
+            {
+                "type": "model_error",
+                "step": step,
+                "status": response.status_code,
+                "body": response.text[:1000],
             }
         )
         return None
     payload = response.json()
+    # OpenRouter reports a provider failure with HTTP 200 and an error in the
+    # body: no choices when every provider failed, or a choice that ended in
+    # an error when the provider disconnected mid-answer.
+    choice = (payload.get("choices") or [{}])[0]
+    if payload.get("error") or choice.get("finish_reason") == "error":
+        error_body = payload.get("error") or choice.get("error")
+        trace({"type": "model_error", "step": step, "status": 200, "body": error_body})
+        raise ModelUnavailableError(
+            f"the model provider failed inside a 200 response: {str(error_body)[:300]}"
+        )
     if "choices" not in payload:
         trace({"type": "model_error", "step": step, "body": payload})
         return None
@@ -225,10 +318,61 @@ def _call_model(
             "tool_calls": message.get("tool_calls"),
             "usage": payload.get("usage"),
             "provider": payload.get("provider"),
+            # What served the call. The generation id can be looked up later
+            # at OpenRouter's /generation endpoint for the exact endpoint.
+            "generation_id": payload.get("id"),
+            "served_model": payload.get("model"),
+            "service_tier": payload.get("service_tier"),
+            "system_fingerprint": payload.get("system_fingerprint"),
             "latency_seconds": latency,
         }
     )
     return message
+
+
+ENDPOINT_FIELDS = (
+    "tag",
+    "provider_name",
+    "quantization",
+    "context_length",
+    "max_completion_tokens",
+    "pricing",
+    "status",
+)
+
+
+def endpoint_snapshot(
+    base_url: str,
+    model: str,
+    provider: str | None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Record what OpenRouter lists for the pinned provider at run start.
+
+    The listing is what the host reports, not a per-request guarantee. A
+    failure is recorded instead of raised, so a listing outage can't block
+    a run.
+    """
+    url = f"{base_url}/models/{model}/endpoints"
+    try:
+        with httpx.Client(timeout=20.0, transport=transport) as http:
+            response = http.get(url)
+            response.raise_for_status()
+            endpoints = response.json()["data"]["endpoints"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
+    wanted = (provider or "").lower()
+    matches = [
+        {field: endpoint.get(field) for field in ENDPOINT_FIELDS}
+        for endpoint in endpoints
+        if not wanted
+        or wanted
+        in {
+            str(endpoint.get("tag", "")).lower(),
+            str(endpoint.get("provider_name", "")).lower(),
+        }
+    ]
+    return {"endpoints": matches}
 
 
 def _parse_json_object(text: Any) -> Any:
@@ -250,6 +394,8 @@ def _request_body(
     tools: list[dict[str, Any]],
     submit_only: bool,
     provider: str | None,
+    quantization: str | None = None,
+    seed: int | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "model": model,
@@ -259,9 +405,20 @@ def _request_body(
         # One runaway call once produced about 133,000 tokens.
         "max_tokens": MAX_OUTPUT_TOKENS,
     }
+    if seed is not None:
+        body["seed"] = seed
     if provider:
-        # Pin one upstream provider, so routing can't change between calls.
-        body["provider"] = {"order": [provider], "allow_fallbacks": False}
+        # Pin one upstream endpoint, so routing can't change between calls.
+        # require_parameters keeps out a host that would silently ignore one
+        # of the parameters above.
+        body["provider"] = {
+            "order": [provider],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+        }
+        if quantization:
+            # Fail loudly if the host stops reporting this precision.
+            body["provider"]["quantizations"] = [quantization]
     if submit_only:
         # Only the submit tool is offered and one call is required. Naming the
         # function in tool_choice made the model return empty arguments.
@@ -350,6 +507,8 @@ def run_agent(
     max_tool_calls: int = 15,
     timeout_seconds: float = 120.0,
     provider: str | None = None,
+    quantization: str | None = None,
+    seed: int | None = None,
     transport: httpx.BaseTransport | None = None,
     budget_warning_at: int = BUDGET_WARNING_AT,
 ) -> AgentRun:
@@ -375,7 +534,15 @@ def run_agent(
     with httpx.Client(timeout=timeout_seconds, transport=transport) as http:
         # Extra turns after the budget is spent, to ask for and repair a submission.
         for step in range(max_tool_calls + 3 + MAX_INVALID_SUBMISSIONS):
-            body = _request_body(model, messages, tools, state.submit_only, provider)
+            body = _request_body(
+                model,
+                messages,
+                tools,
+                state.submit_only,
+                provider,
+                quantization,
+                seed,
+            )
             message = _call_model(http, base_url, api_key, body, step, trace)
             if message is None:
                 return state.result()
@@ -422,7 +589,7 @@ def run_agent(
                 messages.append({"role": "user", "content": note})
         # The model never produced usable tool-call arguments. Ask once for
         # the same answer as plain text, which does not go through tool calling.
-        body = _request_body(model, messages, [], False, provider)
+        body = _request_body(model, messages, [], False, provider, quantization, seed)
         del body["tools"]
         body["messages"] = [
             *messages,

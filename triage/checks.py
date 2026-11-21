@@ -11,7 +11,7 @@ A check block maps a target (`kind/name`) to conditions:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 
@@ -131,3 +131,7 @@ def evaluate(
 
 def all_passed(results: list[CheckResult]) -> bool:
     return all(result.passed for result in results)
+
+
+def as_record(results: list[CheckResult]) -> dict[str, Any]:
+    return {"passed": all_passed(results), "results": [asdict(r) for r in results]}

@@ -214,7 +214,7 @@ After applying, the harness triggers a rollout restart of the scenario's Deploym
 
 The agent is a hand-written tool-calling loop in `triage/agent.py`. It replaces the LangGraph retrieval pipeline. See [ADR 0005](../adr/0005-hand-written-agent-loop.md).
 
-- **Model:** `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot, pinned to the DeepInfra provider with fallbacks off, at temperature 0 with a 4,000-token output cap per call. `--model` and `--provider` override the defaults.
+- **Model:** `deepseek/deepseek-v4.1-flash-1017`, a dated snapshot, pinned to DeepInfra's standard endpoint `deepinfra/fp8` with fallbacks off, at temperature 0 with a 4,000-token output cap per call. Requests also require fp8 precision and that the endpoint supports every parameter sent. `--model`, `--provider` and `--quantization` override the defaults; `--model-seed` sends a sampling seed, off by default.
 - **Budget:** 15 tool calls, stated in the first message.
 - **Answer:** the agent ends by calling `submit_diagnosis`. The loop validates the arguments and lets the model repair them up to two times.
 - **End of budget:** once the calls are used up, the agent is told to stop and only the submit tool is offered.
@@ -347,24 +347,35 @@ Fix verification moved ahead of the agent because the headline metric depends on
 
 ## Risks and open questions
 
+### Risks
+
 - **Self-authored runbooks can bias the eval.** Mitigation: write runbooks and distractors before the scenarios that need them, and keep scenarios where runbooks don't help.
 - **The sample is small.** 6 to 8 templates can show a clear effect in one tier, not rank the arms overall. The report presents per-template results and avoids aggregate claims the intervals don't support.
-- **One model at a time.** The exploratory runs used `deepseek/deepseek-v4-flash`. A 28-run check on `deepseek/deepseek-v4.1-flash-1017` showed no empty submissions and more accurate evidence quotes, and it is now the default. Results on the two models are not comparable. A source effect still can't be told apart from a model effect without a full run on a second model.
+- **One model.** Every reported result is on `deepseek/deepseek-v4.1-flash-1017`. This doc does not use the earlier exploratory runs on `deepseek/deepseek-v4-flash` as evidence, because they are not comparable. A source effect still can't be told apart from a model effect without a full run on a second model.
 - **The docs tier may show nothing.** That is the predicted result, and it is consistent with the AWS case study. It is reported as a finding.
 - **Plain scenarios may saturate.** This is expected. The tiers exist so that saturation in one doesn't hide differences in another.
 - **Context7 free tier is 1,000 calls a month.** Agent queries vary, so cache hits will be partial. Uncached runs of the two docs arms need a call budget.
-- **Open: failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
-- **Resolved: authenticated registry in kind.** A `registry:2` container inside the node's network namespace, reachable as `localhost:5000`. Pushing an image to it a second time can fail with "blob unknown to registry"; the harness skips the push when the tag exists, and the cause is not known.
-- **Found in the full runs: nine runs per cell is not enough.** The same scenario and arm gave 9/9, then 3/9, then 6/9. Change one thing at a time and test it on the scenarios it should affect.
-- **Found in the full runs: the stale runbook sometimes wins.** On `runbook/pull-secret` the agent proposed the revoked secret from the stale runbook in 3 of 9 runs.
-- **Open: the hard tier isn't hard,** and **healthy controls use the whole tool budget.** See the wiki article's open problems.
-- **Open: which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
-- **Resolved: cluster and `kubectl` versions.** `triage/kind-config.yaml` pins `kindest/node:v1.37.0` (kind 0.33.0). The harness uses Homebrew's `kubectl` 1.37 by explicit path, because Docker Desktop's bundled 1.34 comes first on `PATH`, and it refuses to run when client and server are more than one minor version apart.
-- **Resolved: cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py` (since removed, kept at the `v0-rag-qa` tag).
-- **Found in M1: `kind load docker-image` fails with Docker Desktop's image store.** Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
-- **Found in M1: a rolling update keeps the old pods ready.** After the wrong-tag fault, `ready_replicas` still equals the desired count, so that `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
-- **Found in M1: provider routing floated within one run** (two providers across four model calls). Pin the provider before measuring variance.
-- **Open: whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
+
+### Open questions
+
+- **Failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
+- **The hard tier isn't hard,** and **healthy controls use the whole tool budget.** See the wiki article's open problems.
+- **Which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
+- **Whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
+
+### Resolved
+
+- **Authenticated registry in kind.** A `registry:2` container inside the node's network namespace, reachable as `localhost:5000`. Pushing an image to it a second time can fail with "blob unknown to registry". The harness skips the push when the tag exists. The cause is not known.
+- **Cluster and `kubectl` versions.** `triage/kind-config.yaml` pins `kindest/node:v1.37.0` (kind 0.33.0). The harness uses Homebrew's `kubectl` 1.37 by explicit path, because Docker Desktop's bundled 1.34 comes first on `PATH`, and it refuses to run when client and server are more than one minor version apart.
+- **Cluster tools use the official Kubernetes Python client's typed APIs.** Adding it raised `pydantic` from 2.12 to 2.14, which needed two type-only changes in `dev_tools/aws_pilot.py` (since removed, kept at the `v0-rag-qa` tag).
+- **Which endpoint and precision serve the agent.** DeepInfra lists three fp8 endpoints for the model (standard, flex, priority). Routing by the name `DeepInfra` and by the tag `deepinfra/fp8` reached the same endpoint, so the pin is now the tag. The precision is what the host reports to OpenRouter and is not verified. No response says which precision served it. Each manifest now records the endpoint listing at run start, and each model call records its generation id, served model, service tier and system fingerprint. A model that can't be reached stops the evaluation instead of being scored as a wrong answer. That covers no matching endpoint (OpenRouter returns 404, although its docs list 503), an outage that outlasts three attempts (408, 429, 5xx or a network error), and a provider error inside a 200 response.
+
+### Lessons from the runs
+
+- **Change one thing at a time.** A cell of nine runs can change between repeats, so test each change on the scenarios it should affect. The wiki article records the runs.
+- **`kind load docker-image` fails with Docker Desktop's image store** (M1). Preloading works with `docker save --platform linux/arm64` followed by `kind load image-archive`.
+- **A rolling update keeps the old pods ready** (M1). After the wrong-tag fault, `ready_replicas` still equals the desired count, so `fix_check` would pass before any fix. Checks must also require the rollout to be complete.
+- **Provider routing changed within one run** (M1). One run used two providers across four model calls. Pin the provider before measuring variance.
 
 ## Related work
 
