@@ -94,7 +94,7 @@ The one test that missed is `runbook/pull-secret` on seed 13 in `all`: in 1 of i
 
 ### What the run shows
 
-- **Runbooks decide the fix on the runbook tier, and nothing else moves.** Without runbook search the agent passed 0 of 12 runbook-tier tests. With it, 6 of 6. Diagnosis was correct in all 12 of the failed tests, so the agent knew what was wrong and lacked the value to fix it.
+- **Runbooks decide the fix on the runbook tier, and change nothing on the other tiers.** On the runbook tier, the arms without runbook search, `cluster` and `cluster+docs`, each passed 0 of 6 tests. `cluster+runbooks` passed 6 of 6. In all 12 failed tests the diagnosis was correct, so the agent knew what was wrong and lacked the value to fix it.
 - **The agent picked the right runbook every time.** In `cluster+runbooks` it never proposed the revoked secret or an old region code, in any of its 18 runs (6 tests, 3 repeats each). It searched the runbooks two or three times per incident.
 - **Public docs alone changed nothing.** `cluster+docs` equals `cluster` in every tier. The agent searched the docs in 47 of the 131 runs that had the tool, and never on a healthy control.
 - **Without the fact, the agent never answers `unknown`.** None of the 12 tests without runbooks did (one run each). On the pull secret it proposed conventional names such as `registry-credentials` and `regcred`. On the region code it used a pre-migration code in 2 runs and guessed `us-east-1` in 2. In the other 2 it put a placeholder where the value belongs, such as `<REGISTERED_REGION_CODE>`. That is the closest it came to saying it didn't know. The submission has no field for a fix that waits on a missing value, so a placeholder is scored as a fix that failed.
