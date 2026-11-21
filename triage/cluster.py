@@ -398,7 +398,17 @@ def ensure_registry() -> None:
         "--format",
         "{{.Names}}",
     ).stdout.strip()
-    if running and (REGISTRY_DIR / "credentials.json").exists():
+    # Another checkout, such as a git worktree, may have started the registry
+    # with its own password and auth folder. Reuse it only if it is ours.
+    auth_source = _run(
+        "docker", "inspect", REGISTRY_CONTAINER, "--format",
+        '{{range .Mounts}}{{if eq .Destination "/auth"}}{{.Source}}{{end}}{{end}}',
+    ).stdout.strip()  # fmt: skip
+    if (
+        running
+        and auth_source == str(REGISTRY_DIR.resolve())
+        and (REGISTRY_DIR / "credentials.json").exists()
+    ):
         return
     REGISTRY_DIR.mkdir(parents=True, exist_ok=True)
     password = secrets.token_hex(12)
@@ -443,8 +453,17 @@ def push_private_image(source: str, name: str) -> None:
     ensure_image(source)
     repository = source if "/" in source else f"library/{source}"
     target = f"{REGISTRY_HOST}/{name}"
+    # The node holds only the arm64 layers, but the source tag points at the
+    # multi-platform index. A registry rejects an index whose other platforms
+    # are missing, so the copy is converted to an arm64-only image first.
+    _run(
+        "docker", "exec", NODE_CONTAINER, "ctr", "-n", "k8s.io", "images", "rm", target
+    )
     steps = [
-        ("ctr", "-n", "k8s.io", "images", "tag", "--force", f"docker.io/{repository}", target),
+        (
+            "ctr", "-n", "k8s.io", "images", "convert", "--platform", "linux/arm64",
+            f"docker.io/{repository}", target,
+        ),
         (
             "ctr", "-n", "k8s.io", "images", "push", "--plain-http",
             "--platform", "linux/arm64",
