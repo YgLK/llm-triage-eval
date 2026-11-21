@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-16 (final M7 run added)
+> Updated: 2026-11-21 (V4 Flash results retired)
 
 ## Overview
 
@@ -182,6 +182,8 @@ A 28-run check (all scenarios, both arms, 2 seeds, 1 repeat, DeepInfra) on `deep
 On the runbook scenarios it searched two to four times per run, where V4 Flash often searched once. Two runs per cell is too few to compare fix success. The clear differences are mechanical: no empty submissions and more accurate quoting.
 
 **Decision:** V4.1 Flash 1017 on DeepInfra is the harness default from here on (`DEFAULT_MODEL` and `DEFAULT_PROVIDER` in `triage/harness.py`). It is a dated snapshot, and it removes the empty-submission failures. Results before this point were measured on V4 Flash and are not comparable with later runs.
+
+**Decision, 2026-11-21:** V4 Flash results are retired. They stay in this log as history. The design doc and the case study no longer cite them as findings, and new runs are compared only with V4.1 Flash 1017 runs. A finding first seen on V4 Flash counts only after a V4.1 Flash 1017 run reproduces it. The stale-runbook result did not reproduce. In M7 the agent proposed the revoked secret in 0 of 9 runs.
 
 ## Red-herring scenario
 
