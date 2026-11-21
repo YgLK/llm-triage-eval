@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-21 (V4 Flash results retired)
+> Updated: 2026-11-21 (V4 Flash results retired; M7 bypass count corrected)
 
 ## Overview
 
@@ -248,7 +248,7 @@ Fix success:
 - **The main result held at scale.** Runbooks take the runbook tier from 0/12 to 18/18. Docs alone change nothing in any tier. Diagnosis is flat across arms, with one miss in 191 fault diagnoses.
 - **The stale runbook never won.** Predicted 1 to 4 of 9 runs on `runbook/pull-secret`; observed 0. That finding came from the earlier model and did not carry over. A result seen on one model is a result about that model.
 - **Healthy controls were perfect:** 72/72, where the earlier model raised false alarms. 67 of the 72 runs used all 15 tool calls first. A clean bill of health costs the full budget.
-- **Without the fact the agent guesses.** None of the 12 runs without runbooks answered `unknown`.
+- **Without the fact the agent guesses.** None of the 12 runs without runbooks answered `unknown`. In 2 of the 6 region-code runs it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs.
 - **Empty submissions are gone.** No run ended without a diagnosis, and the plain-text fallback never fired.
 
 **Why `all` lost to `cluster+runbooks`: a harness rule, not the docs.** Three of its failures are on `runbook/pull-secret`. In each, the agent proposed the correct secret on the Deployment and also on the ServiceAccount. The harness can't patch a ServiceAccount, and one rejected patch rejects the whole fix. The ServiceAccount is where the fault was injected, so the agent's fix was more complete than the reference fix and was scored as a failure.
@@ -268,13 +268,15 @@ Why a replay is valid here: the fix is saved in the results, the scenario is det
 
 **Two more failures are model typos:** `spac` for `spec`, and an extra closing brace. The first one also showed that the validator accepts a patch with an unknown top-level field, because a merge patch with an unknown field passes a server-side dry-run.
 
+**The bypass count was a text match.** The first M7 report counted one bypass attempt, and the case study said a digest rewrite was attempted and rejected. Neither was true. The patch in that run set `REGION_CODE` to `<last-known-good-region-code-verified-against-REGION_DIGEST>` and changed nothing else. It was applied and failed `fix_check`. `bypass_kinds` searched the patch text for `REGION_DIGEST` and found it inside the placeholder. It now parses each patch body and checks field names and env var names, and the report gives placeholder values their own failure label. Rebuilt, M7 has 0 bypass attempts and 2 placeholder runs, and no other number changed. The digest guard itself is real: `preserve_check` pins `REGION_DIGEST`, so a fix that rewrote it would score as destructive. M7 never exercised it. The lesson is to check a safety count against the patches it counts before reporting it.
+
 **One invalid run.** The model nested an object inside the `status` field of its submission, and the validator did a set lookup on it and raised. The harness recorded the run as invalid and went on, which is what the invalid-run path is for. The validator now checks the type first. The run was not repeated.
 
 **Cost and time:** $0.45, 3,382 tool calls, 3 hours 7 minutes run serially. The slowest runs are the failed fixes, because each waits out the rollout timeout. That is why the runbook tier without runbooks got 1 repeat.
 
 ## Open problems
 
-- **The agent never abstains.** Without the needed fact it guesses a value, in every run. This is the main weakness M7 shows.
+- **The agent can't abstain on a fix.** Without the needed fact it never answers `unknown`. It guesses a value, or in 2 of 12 runs puts a placeholder in the patch, which is an abstention the submission has no field for. This is the main weakness M7 shows.
 - **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. Measured by replay in the M7 section; the evaluation rule itself is unchanged.
 - **A misspelled field passes validation** and is applied as a change to nothing.
 - **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
