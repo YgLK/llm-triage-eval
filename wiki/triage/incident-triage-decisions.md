@@ -28,6 +28,7 @@ The project in one sentence: a harness injects a known fault into a local kind c
 | Runbooks were written by the same author who wrote the scenarios. | Write runbooks before the scenarios that use them. | A weak mitigation. In practice both were written in one session with the scenario in mind. |
 | One accuracy number hides where a source helps. | Tiers: plain, runbook-dependent, docs-dependent, hard, healthy control. Report per tier. | Saturation in the plain tier then doesn't hide a difference in another. |
 | Seven templates can't support aggregate claims. Seeds change names, not difficulty. | Report per scenario with `pass^k`, and plan intervals resampled by template. | Runs of one template are not independent samples. `pass^k` counts a seed only if every repeat passed. |
+| Arms without runbooks ran 1 repeat on the runbook tier, so the run-count table showed 0/6 next to 18/18 and read as if the arms had different tests. | The headline counts tests: one scenario on one seed, passed only when every repeat succeeded. Run counts move to a second table. Decided 2026-11-21. | Every arm then has the same 6 tests per tier. One repeat decides a test that can only fail, because one failed repeat already fails it. M7 reads 0/6 against 6/6 on the runbook tier, and `all` drops from 14/17 runs to 4/6 tests. |
 | A model that always answers "fault found" would look good. | Healthy controls where the right answer is `no_fault`. | They measure invented diagnoses: 6 of 36 control runs in the full run. |
 | Counting `unknown` as wrong rewards guessing. | Count it as incorrect, and also report it separately. | Guessing and abstaining can then be told apart. |
 | Rolling back to the previous value resolves an outage. Is that a failed fix? | Dropped the quota and resource-profile scenario. | Scoring a working rollback as a failure is contestable. The private-registry scenario has one unambiguous answer. |
@@ -284,6 +285,7 @@ Why a replay is valid here: the fix is saved in the results, the scenario is det
 - **A misspelled field passes validation** and is applied as a change to nothing.
 - **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
 - **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
+- **Deterministic analyzer as a tool (efficiency, not M7 accuracy).** Exposing a `k8sgpt`- or `kube-state-metrics`-style namespace health sweep as a single tool wouldn't raise M7 accuracy (already at ceiling), but could cut the tool-call budget sharply—especially on healthy controls (67/72 used all 15 calls) and larger real namespaces. Main risk to test: anchoring on loud unrelated alerts (red herrings) instead of correlating with the incident report.
 - **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects, a second model.
 
 Solved since the earlier runs: empty submissions (validation, repair and the plain-text fallback), the Mac sleeping during a run (`caffeinate -i`), and design doc drift.

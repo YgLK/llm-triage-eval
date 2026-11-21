@@ -116,7 +116,7 @@ def test_summary_reports_per_tier_and_keeps_invalid_runs_out_of_scores() -> None
     }
     results[2]["unneeded_patches"] = 1
     text = summarize(results)
-    assert "| cluster | plain | 1/2 | 0/2 | 1/2 | 0/2 |" in text
+    assert "| cluster | plain | 0/1 | 1/2 | 0/2 | 1/2 | 0/2 |" in text
     assert "Healthy controls where a patch was proposed anyway: 1/1" in text
     assert "Proposed patches rejected by validation: 1" in text
     assert "| cluster | plain | 1/2 | 1/2 | 0/2 |" in text
@@ -209,6 +209,16 @@ def test_pass_k_ignores_runs_without_that_outcome() -> None:
     results = [_fix_run(1, 1, True), _result("plain", True, "fault_found", seed=2)]
     text = summarize(results)
     assert "| plain/x | cluster | 1/1 | 1/1 | 2/2 | 2/2 |" in text
+
+
+def test_headline_counts_tests_so_arms_with_fewer_repeats_compare() -> None:
+    # Three repeats in one arm and one in the other cover the same two tests.
+    three = [_fix_run(seed, repeat, True) for seed in (1, 2) for repeat in (1, 2, 3)]
+    three[-1]["fix"]["success"] = False
+    one = [{**_fix_run(seed, 1, False), "arm": "cluster+docs"} for seed in (1, 2)]
+    text = summarize(three + one)
+    assert "| cluster | plain | 1/2 | 5/6 |" in text
+    assert "| cluster+docs | plain | 0/2 | 0/2 |" in text
 
 
 def test_object_kind_spelling_does_not_change_the_score() -> None:
