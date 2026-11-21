@@ -10,7 +10,9 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -234,6 +236,58 @@ def _git_commit() -> str:
     return result.stdout.strip()
 
 
+@dataclass(frozen=True)
+class _Job:
+    directory: Path
+    seed: int
+    arm: Arm
+    repeat: int
+
+
+def _run_job(
+    job: _Job,
+    run_dir: Path,
+    config: ModelConfig,
+    keep_namespace: bool,
+    stop: threading.Event,
+) -> RunResult | None:
+    """One run. Any failure but an unreachable model becomes an invalid result.
+
+    Returns None without running once a run has found the model unreachable,
+    so no new run starts after that.
+    """
+    if stop.is_set():
+        return None
+    try:
+        return run_one(
+            job.directory,
+            job.seed,
+            job.arm,
+            job.repeat,
+            run_dir,
+            config,
+            keep_namespace,
+        )
+    except ModelUnavailableError:
+        # Set here, not by the caller, so the next job this worker takes
+        # already sees it.
+        stop.set()
+        raise
+    except Exception as exc:
+        # One broken run must not lose a long evaluation.
+        scenario = load_scenario(job.directory, job.seed)
+        reason = f"harness error: {type(exc).__name__}: {exc}"
+        return RunResult(
+            scenario=scenario.id,
+            tier=scenario.tier,
+            seed=job.seed,
+            arm=job.arm.name,
+            repeat=job.repeat,
+            valid=False,
+            invalid_reason=reason[:300],
+        )
+
+
 def run(
     scenario_dirs: list[Path],
     seeds: list[int],
@@ -241,8 +295,13 @@ def run(
     config: ModelConfig,
     keep_namespaces: bool = False,
     arms: tuple[Arm, ...] = DEFAULT_ARMS,
+    workers: int = 1,
 ) -> Path:
-    """Run every scenario, seed, arm and repeat serially. Returns the run folder."""
+    """Run every scenario, seed, arm and repeat. Returns the run folder.
+
+    Each run has its own namespace, so `workers` runs can go at once. Results
+    are written in the order runs finish.
+    """
     cluster.ensure_cluster()
     kubectl_version, cluster_version = cluster.check_version_skew()
     images = sorted(
@@ -282,6 +341,7 @@ def run(
         "arms": [arm.name for arm in arms],
         "seeds": seeds,
         "repeats": repeats,
+        "workers": workers,
         "scenarios": [str(directory) for directory in scenario_dirs],
         "kubectl_version": kubectl_version,
         "cluster_version": cluster_version,
@@ -295,49 +355,49 @@ def run(
         )
     (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
+    jobs = [
+        _Job(directory, seed, arm, repeat)
+        for directory in scenario_dirs
+        for seed in seeds
+        for arm in arms
+        for repeat in range(1, repeats + 1)
+    ]
     results: list[RunResult] = []
-    for directory in scenario_dirs:
-        for seed in seeds:
-            # The fallback below needs the id and tier even if a run fails.
-            scenario = load_scenario(directory, seed)
-            for arm in arms:
-                for repeat in range(1, repeats + 1):
-                    try:
-                        result = run_one(
-                            directory,
-                            seed,
-                            arm,
-                            repeat,
-                            run_dir,
-                            config,
-                            keep_namespaces,
-                        )
-                    except ModelUnavailableError as exc:
-                        # Scoring the remaining runs as failures would be wrong.
-                        (run_dir / "ABORTED").write_text(f"{exc}\n")
-                        (run_dir / "summary.md").write_text(
-                            summarize(results), encoding="utf-8"
-                        )
-                        print(f"aborting after {len(results)} runs: {exc}")
-                        raise
-                    except Exception as exc:
-                        # One broken run must not lose a long evaluation.
-                        reason = f"harness error: {type(exc).__name__}: {exc}"
-                        result = RunResult(
-                            scenario=scenario.id,
-                            tier=scenario.tier,
-                            seed=seed,
-                            arm=arm.name,
-                            repeat=repeat,
-                            valid=False,
-                            invalid_reason=reason[:300],
-                        )
-                    results.append(result)
-                    print(
-                        f"{result.scenario} seed={seed} {arm.name} r{repeat}: "
-                        f"{outcome(result)}"
-                    )
-                    write_results(run_dir / "results.jsonl", [result], append=True)
+    aborted: ModelUnavailableError | None = None
+    stop = threading.Event()
+    # One worker runs the jobs in order, exactly as a serial loop would.
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [
+            pool.submit(_run_job, job, run_dir, config, keep_namespaces, stop)
+            for job in jobs
+        ]
+        for future in as_completed(futures):
+            try:
+                result = future.result()
+            except ModelUnavailableError as exc:
+                # Scoring the remaining runs as failures would be wrong. Runs
+                # already in flight finish and are kept; the rest never start.
+                aborted = aborted or exc
+                continue
+            if result is None:
+                continue
+            results.append(result)
+            print(
+                f"{result.scenario} seed={result.seed} {result.arm} "
+                f"r{result.repeat}: {outcome(result)}"
+            )
+            write_results(run_dir / "results.jsonl", [result], append=True)
+    finally:
+        # Also covers Ctrl-C: queued runs are skipped, and runs in flight
+        # finish and delete their namespaces.
+        stop.set()
+        pool.shutdown(wait=True)
+    if aborted is not None:
+        (run_dir / "ABORTED").write_text(f"{aborted}\n")
+        (run_dir / "summary.md").write_text(summarize(results), encoding="utf-8")
+        print(f"aborting after {len(results)} runs: {aborted}")
+        raise aborted
     if not keep_namespaces:
         cluster.wait_for_namespaces_gone(
             [result.namespace for result in results if result.namespace]
@@ -363,6 +423,12 @@ def main() -> int:
         ),
     )
     parser.add_argument("--keep-namespaces", action="store_true")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Runs to execute at once, each in its own namespace. Default: 1.",
+    )
     parser.add_argument(
         "--model",
         default=DEFAULT_MODEL,
@@ -442,7 +508,18 @@ def main() -> int:
         seed=args.model_seed,
         budget_warning_at=args.budget_warning_at,
     )
-    run_dir = run(directories, seeds, args.repeats, config, args.keep_namespaces, arms)
+    if args.workers < 1:
+        print("--workers must be at least 1")
+        return 2
+    run_dir = run(
+        directories,
+        seeds,
+        args.repeats,
+        config,
+        args.keep_namespaces,
+        arms,
+        args.workers,
+    )
     print((run_dir / "summary.md").read_text())
     print(f"run folder: {run_dir}")
     return 0

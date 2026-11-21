@@ -14,6 +14,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -111,7 +113,11 @@ class DocsSearch:
             "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "text": text,
         }
-        path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        # Write then rename, so a run reading the same entry at the same time
+        # never sees half a file.
+        partial = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        partial.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        partial.replace(path)
         return text
 
 

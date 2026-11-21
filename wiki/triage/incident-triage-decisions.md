@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-21 (V4 Flash results retired; M7 bypass count corrected)
+> Updated: 2026-11-21 (V4 Flash results retired; M7 bypass count corrected; parallel runs and registry fixes)
 
 ## Overview
 
@@ -105,6 +105,9 @@ The harness also creates `registry-credentials` in the namespace with a password
 | Plain `httpx` calls or the official Kubernetes client for the tools? | The official client's typed APIs. | Conventional, so nobody asks why the HTTP calls are hand-rolled. Cost: `kubernetes` 37 raised `pydantic` to 2.14 and needed two type-only edits in `dev_tools/aws_pilot.py` (since removed, kept at the `v0-rag-qa` tag). |
 | The private-registry scenario needs an authenticated registry that the kind node can reach. | Run `registry:2` inside the node's network namespace, so it is `localhost:5000`. | containerd pulls from localhost over plain HTTP, so the node needs no extra configuration. It took minutes, not the half day budgeted. |
 | Pushing the image to that registry a second time fails with "blob unknown to registry". | Skip the push when the tag exists. | A workaround. The cause is not known. |
+| On 2026-11-21 every push to a fresh registry failed with 400: the node holds only arm64 layers, but the source tag points at the multi-platform index. | Push an arm64-only copy made with `ctr images convert --platform linux/arm64`. | Reproduced by hand in the node, then fixed in `push_private_image`. It is the likely cause of the "blob unknown" failures above, not confirmed. |
+| A registry started by another checkout of the repo had that checkout's password and an auth folder that no longer existed, so every push failed with 401. | Reuse a running registry only if its `/auth` mount is this checkout's registry folder; otherwise recreate it. | Two checkouts running evaluations at once would now replace each other's registry, so run evaluations from one checkout at a time. |
+| A full run took 3 hours, 64% of it waiting on model responses and most of the rest on Kubernetes. | `--workers` runs several incidents at once, each in its own namespace. The default is 1. | Measured on the reference fixes, 24 runs: 307 s serially, 99 s with 4 workers, with every fix still passing and fault waits within a second of serial. The case-study comparison runs stay serial, as M7 was. |
 | OpenRouter routed calls within one run to different providers. | `--provider` pins one provider with fallbacks off. | Routing changes are a hidden source of variance. |
 | One provider name covers several endpoints, and other hosts serve the same model at fp4 or unreported precision. | Pin the endpoint tag `deepinfra/fp8`, require fp8 and every parameter sent, record the endpoint listing in the manifest and the generation id per call. | Precision is self-reported and no response says what served it, so the record is the only way to see drift. M7 used DeepInfra for all 1,741 calls, and the by-name route reached the same endpoint as the tag. |
 | `uv add` upgraded unrelated packages and broke type checks. | Rebuild the lock from the committed one and add only what is needed. | Found when a commit hook failed. |

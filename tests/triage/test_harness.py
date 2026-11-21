@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from triage.agent import submission_error
+from triage.arms import CLUSTER
 from triage.result import Evidence, RunResult
 from triage.scenario import load_scenario
 from triage.scoring import evidence_validity, score_diagnosis
@@ -218,3 +219,110 @@ def test_object_kind_spelling_does_not_change_the_score() -> None:
     assert not score_diagnosis(
         {**_correct_diagnosis(), "object": f"service/{app}"}, FAULT
     ).correct
+
+
+class _FakeCluster:
+    """Stand-ins for everything `run` does to the cluster before and after runs."""
+
+    def __init__(self, monkeypatch: Any, tmp_path: Path) -> None:
+        import triage.harness as harness
+
+        for name in ("ensure_cluster", "ensure_image", "ensure_registry"):
+            monkeypatch.setattr(harness.cluster, name, lambda *_a, **_k: None)
+        monkeypatch.setattr(harness.cluster, "push_private_image", lambda *_a: None)
+        monkeypatch.setattr(harness.cluster, "check_version_skew", lambda: ("1", "1"))
+        monkeypatch.setattr(harness.cluster, "node_image", lambda: "node")
+        monkeypatch.setattr(
+            harness.cluster, "wait_for_namespaces_gone", lambda *_a, **_k: None
+        )
+        monkeypatch.setattr(harness, "endpoint_snapshot", lambda *_a: {})
+        monkeypatch.setattr(harness, "_git_commit", lambda: "abc")
+        monkeypatch.setattr(harness, "OUTPUT_ROOT", tmp_path)
+
+
+ONE_ARM = (CLUSTER,)
+
+
+def _config() -> Any:
+    from triage.harness import ModelConfig
+
+    return ModelConfig(model="m", api_key="k", base_url="http://model.test")
+
+
+def _fake_run_one(fail: dict[int, Exception]) -> Any:
+    def run_one(directory: Path, seed: int, arm: Any, repeat: int, *_rest: Any) -> Any:
+        if seed in fail:
+            raise fail[seed]
+        scenario = load_scenario(directory, seed)
+        return RunResult(
+            scenario=scenario.id,
+            tier=scenario.tier,
+            seed=seed,
+            arm=arm.name,
+            repeat=repeat,
+            namespace=f"sc-{seed}-{repeat}",
+        )
+
+    return run_one
+
+
+def test_parallel_workers_record_every_run_once(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import triage.harness as harness
+    from triage.result import read_results
+
+    _FakeCluster(monkeypatch, tmp_path)
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")],
+        [1, 2, 3],
+        2,
+        _config(),
+        arms=ONE_ARM,
+        workers=3,
+    )
+    results = read_results(run_dir / "results.jsonl")
+    assert sorted((r.seed, r.repeat) for r in results) == [
+        (seed, repeat) for seed in (1, 2, 3) for repeat in (1, 2)
+    ]
+    assert (run_dir / "summary.md").exists()
+
+
+def test_a_broken_run_is_recorded_as_invalid_and_the_rest_go_on(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import triage.harness as harness
+    from triage.result import read_results
+
+    _FakeCluster(monkeypatch, tmp_path)
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({2: RuntimeError("boom")}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")], [1, 2, 3], 1, _config(), arms=ONE_ARM
+    )
+    results = read_results(run_dir / "results.jsonl")
+    assert [(r.seed, r.valid) for r in results] == [(1, True), (2, False), (3, True)]
+    assert results[1].invalid_reason == "harness error: RuntimeError: boom"
+
+
+def test_an_unreachable_model_stops_the_run_and_keeps_earlier_results(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import pytest
+
+    import triage.harness as harness
+    from triage.agent import ModelUnavailableError
+    from triage.result import read_results
+
+    _FakeCluster(monkeypatch, tmp_path)
+    down = ModelUnavailableError("provider down")
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({2: down}))
+    with pytest.raises(ModelUnavailableError):
+        harness.run(
+            [Path("scenarios/healthy/steady")], [1, 2, 3], 1, _config(), arms=ONE_ARM
+        )
+    (run_dir,) = tmp_path.iterdir()
+    # Serial order: seed 1 ran, seed 2 stopped the evaluation, seed 3 never started.
+    assert [r.seed for r in read_results(run_dir / "results.jsonl")] == [1]
+    assert "provider down" in (run_dir / "ABORTED").read_text()
+    assert (run_dir / "summary.md").exists()
