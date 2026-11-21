@@ -118,7 +118,7 @@ The ServiceAccount is where the fault was injected, so the second patch is argua
 | 3, with the secret name from the runbook | `all` | rejected | 3 of 3 succeed |
 | 4, with a guessed secret name | `cluster`, `cluster+docs` | rejected | 0 of 4 succeed |
 
-So on the runbook tier `all` is 14/17 as scored and 17/17 with the replay, against 18/18 for `cluster+runbooks`. The guessed names still fail, which shows the wider rule lets through nothing that a correct value wouldn't earn. The table above keeps the original score, because the rule was widened after the results were seen. `python -m triage.replay` repeats the replay from the saved results.
+So on the runbook tier `all` passes 4 of 6 tests as scored and 6 of 6 with the replay, the same as `cluster+runbooks`. Counted per run, it is 14/17 as scored and 17/17 replayed. The guessed names still fail, which shows the wider rule lets through nothing that a correct value wouldn't earn. The table above keeps the original score, because the rule was widened after the results were seen. `python -m triage.replay` repeats the replay from the saved results.
 
 **Two malformed patches.** One patch misspelled `spec` as `spac`, so it applied and changed nothing. One had an extra closing brace and was rejected as invalid JSON. Neither run had searched the docs. These are output errors by the model. That both fell in the `all` arm is most likely chance: 2 of 53 runs.
 

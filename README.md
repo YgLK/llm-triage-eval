@@ -18,7 +18,7 @@ The final run has 263 agent runs on one model, across eight scenarios, four arms
 | Runbook | 0/6 | 6/6 | 0/6 | 4/6 |
 | Hard | 6/6 | 6/6 | 6/6 | 5/6 |
 
-Counted per run, the same results are 18/18 in every cell except `all` (17/18, 14/17 and 17/18) and the runbook tier without runbooks (0/6). Those two arms ran one repeat there, because without the runbook the fix can't succeed.
+Only four tests split across their repeats, all in `all`. The [case study](docs/TRIAGE_CASE_STUDY.md#fix-success) lists them with what went wrong.
 
 - **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
 - **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
