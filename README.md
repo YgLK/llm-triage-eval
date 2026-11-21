@@ -27,7 +27,9 @@ Only four tests split across their repeats, all in `all`. The [case study](docs/
 - **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 tests right. They can't propose a fix, and a red herring fools them.
 - **Two of the four tests `all` missed failed on a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, those fixes succeed, and `all` passes 6 of 6 runbook tests.
 
-Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
+Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe this model on self-written scenarios, and the case study lists what that limits.
+
+**A second, weaker model.** The same run on Mistral Small 3.2 24B ([M8](docs/TRIAGE_CASE_STUDY.md#a-second-weaker-model-m8)) kept the ranking: runbooks were still the only source that fixed runbook faults, and docs added nothing. But it passed only 2 or 3 of 18 fault tests per arm. It diagnosed most runbook faults correctly and then made up the value instead of copying it from the runbook. It raised a false alarm in 59 of 72 healthy runs, and many of its patches were malformed. How much a source adds depends on whether the model can turn it into a working patch.
 
 ## How it works
 

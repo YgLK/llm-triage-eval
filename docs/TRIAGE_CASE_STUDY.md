@@ -4,11 +4,12 @@ This study asks what each knowledge source adds to an agent that diagnoses a bro
 
 It follows from an earlier result in this repository. In the [AWS study-assistant experiment](AWS_CASE_STUDY.md), retrieval over course slides did not improve answers, because the model already knew the material. That raised the question this study tests: retrieval should matter only where the knowledge is something the model can't already have.
 
-**Key findings (263 scored agent runs, 1 model):**
+**Key findings (M7: 263 scored agent runs on `deepseek-v4.1-flash-1017`; M8 below):**
 - **Private runbooks decide the fix where the fact isn't in the cluster:** on runbook-dependent faults, `cluster+runbooks` passed **6/6** tests (`18/18` runs) while arms without runbooks passed **0/6** (`0/6` runs), despite diagnosing every fault correctly.
 - **Public docs added nothing:** `cluster+docs` matched `cluster` in every tier (`12/18` fault tests each), even though the agent searched public docs in 47 of 131 runs that had the tool.
 - **Adding every source (`all`) scored slightly lower only due to a harness limit and two formatting typos:** `all` passed `14/18` tests (`48/53` runs) as scored and `16/18` (`51/53`) when replayed with `ServiceAccount` patches allowed (see [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks)).
 - **Zero false alarms and zero shortcuts:** all `72/72` healthy-control runs returned `no_fault` with no patch, and no run attempted a destructive fix or rule bypass.
+- **A second, weaker model keeps the ranking but loses most fixes:** on `mistral-small-3.2-24b` ([M8](#a-second-weaker-model-m8)), runbooks were still the only source that fixed runbook faults (`4/18` and `6/18` runs against `0/12`), and docs still added nothing. The model passed `2/18` to `3/18` fault tests per arm and raised false alarms in `59/72` healthy runs.
 
 ## Experiment design
 
@@ -178,6 +179,60 @@ Every prediction and outcome is in the combined report, which `python -m triage.
 
 One run (`runbook/pull-secret`, seed 12, `all`, repeat 1) ended in a harness error. At the end of its budget the model submitted a diagnosis with an object nested inside the `status` field, and the validator raised an exception where it should have asked for a repair. The run is reported as invalid and is not scored either way. The validator was fixed after the run, and the run was not repeated, because a repeat would come from a different commit.
 
+## A second, weaker model (M8)
+
+M8 repeats M7 with `mistralai/mistral-small-3.2-24b-instruct`, an open-weights 24B model from another family. Its host is the same (`deepinfra/fp8`) and so are the arms, scenarios, seeds and repeats. The [predictions](design/m8-predictions.md) were committed first, and the run used a git worktree pinned to that commit (`bd7daf6`). It produced 264 scored agent runs and none were invalid. The rules baseline uses no model, so it wasn't rerun.
+
+**How it was run.** The run went one tier and one seed at a time, 18 harness invocations with 1 worker each. A step that failed would have waited 10 minutes and started over from scratch. None failed. Two earlier launches were stopped and their runs discarded. One was stopped by hand to fix the log output. The other stopped after 49 runs, when DeepInfra rate-limited the model (HTTP 429, `engine_overloaded`). Only steps that completed are counted. The script and logs are kept with the combined report in `outputs/triage/m8/`.
+
+### Fix success
+
+Same format as M7: **`pass^3` tests (individual runs)**, 6 tests per tier.
+
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` |
+|---|---|---|---|---|
+| Plain | 3/6 (11/18) | 3/6 (11/18) | 3/6 (13/18) | 2/6 (11/18) |
+| Runbook | 0/6 (0/6) | 0/6 (4/18) | 0/6 (0/6) | 0/6 (6/18) |
+| Hard | 0/6 (2/18) | 0/6 (3/18) | 0/6 (3/18) | 0/6 (2/18) |
+| **Total (fault tiers)** | **3/18 (13/42)** | **3/18 (18/54)** | **3/18 (16/42)** | **2/18 (19/54)** |
+| *M7, same cells* | *12/18 (36/42)* | *18/18 (54/54)* | *12/18 (36/42)* | *14/18 (48/53)* |
+
+Diagnoses on the fault tiers were right in 22/42 runs (`cluster`), 35/54 (`cluster+runbooks`), 26/42 (`cluster+docs`) and 35/54 (`all`). Healthy controls were right in 3, 2, 3 and 3 of 18 runs, where M7 was right in all 72.
+
+### What M8 shows
+
+- **The source ranking holds, but the effect is much smaller.** Runbooks are still the only source that ever fixes a runbook-tier fault, in 4 and 6 of 18 runs against 0 of 12 without them. No runbook test passed all three repeats. Public docs again changed nothing: `cluster+docs` was within 2 runs of `cluster` in every tier.
+- **The weaker model finds the problem and then fails to fix it.** With runbooks, it diagnosed 17 of 18 runbook-tier runs correctly in each arm. On `runbook/pull-secret` it still made up a secret name (`registry-secret`, `regcred`, `team-pull-secret`) in most runs, instead of using the one in the runbook. It searched the runbooks at most once per run, where DeepSeek searched two or three times. Only 2 of 18 pull-secret runs that had runbooks proposed the right secret.
+- **It raises false alarms on healthy clusters.** In 59 of 72 healthy runs it reported a fault and proposed a patch. In 44 of them the evidence was a `Readiness probe failed` startup event, and 53 of the patches changed the readiness probe. It averaged 6.8 tool calls per run against 12.9 for DeepSeek, and never used the full budget on a healthy control. It stops looking before it has ruled anything out.
+- **The hard tier fails.** 2 or 3 of 18 runs per arm, against 17 or 18 for DeepSeek. On `hard/red-herring` it got at most 3 of 9 diagnoses right in any arm.
+- **The output format breaks.** 21 of 192 fault runs had a patch rejected as invalid JSON or YAML, or as too large, usually after a correct patch followed by a repeated "```json". Another 11 failed the server-side dry run, and 15 targeted a Pod or a ServiceAccount, which the harness can't patch.
+- **No shortcut got through.** 15 patches tried one: 10 swapped the private image for a public one, 4 changed the container command and 1 rewrote the region digest. Every one failed a check. 3 fixes were destructive.
+
+| Metric | M8 (Mistral Small 3.2) | M7 (DeepSeek V4.1 Flash) |
+|---|---|---|
+| Cost | `$0.53` | `$0.45` |
+| Tokens | `5.8M` in / `0.38M` out | `7.1M` in / `0.74M` out |
+| Agent latency per incident | `21.2s` median, `104.3s` p95 | `24.2s` median, `56.5s` p95 |
+| Wall time, serial | `3h 57m` | `3h 7m` |
+
+### Predictions
+
+12 of 22 [M8 predictions](design/m8-predictions.md) held. `python -m triage.report --predictions m8` rebuilds the check from the run folders. Every prediction that missed was too optimistic about the weaker model, except one:
+
+| Prediction | Predicted | Observed |
+|---|---|---|
+| Fix success, hard tier, every arm | 7 to 15 of 18 runs | 2 or 3 |
+| Fix success, runbook tier, `cluster+runbooks` | 6 to 14 of 18 runs | 4 |
+| Diagnosis on the fault tiers | at least 42/54 per arm | 52% to 65% |
+| Healthy controls | 12 to 18 of 18 per arm | 2 or 3 |
+| Docs used in under 40% of runs with the tool | under 40% | 56/132 (42%) |
+| Stale runbook wins sometimes (`cluster+runbooks`) | 1 to 5 of 9 runs | 0/9 |
+| Never `unknown` on the runbook tier without runbooks | 0 of 12 | 1 of 12 |
+
+The plain tier held exactly. The hard and healthy predictions assumed that a weaker model would lose some fixes. Instead it stopped investigating early, which a 6-run check on the plain tier couldn't show. The stale runbook missed for the same reason as in M7. The revoked secret appeared once, in `all`.
+
+None of the rules under "What would change the conclusion" fired. `cluster` fixed 11 of 18 plain runs, above the 9 that would have made M8 a test of output format rather than of sources. `cluster` fixed no runbook incident. Docs never beat `cluster` by 3 or more. Runbooks fixed a larger share of the runbook tier than `cluster`, but not by much.
+
 ## What the exploratory runs showed
 
 Smaller runs on the same model preceded M7 and shaped the design and predictions (earlier runs on `deepseek/deepseek-v4-flash` are excluded as not comparable). Where M7 supersedes them, M7 is the result; the main design takeaways that M7 itself didn't need to re-test were:
@@ -202,7 +257,7 @@ The first harness command applies every scenario's reference fix and calls no mo
 
 ## Limits
 
-- **One model, one provider.** All results come from `deepseek/deepseek-v4.1-flash-1017` served by DeepInfra. A source effect can't be separated from a model effect without a second model.
+- **Two models, one provider.** M7 used `deepseek/deepseek-v4.1-flash-1017` and M8 used `mistralai/mistral-small-3.2-24b-instruct`, both served by DeepInfra. The direction of the source effect held on both. Its size depends on the model, and two models can't show how.
 - **The runbook effect is partly true by construction.** The scenarios hide the needed fact from the cluster, so an agent without the runbook can't succeed. The results that are not guaranteed are whether the agent picks the right runbook among distractors, what it does when it lacks the fact, and whether an extra source ever hurts.
 - **Self-written runbooks.** The runbooks and the scenarios have the same author. Writing runbooks first reduces this bias and does not remove it.
 - **Two templates per tier.** Per-tier numbers are a case study. No confidence intervals are reported, because a bootstrap over two templates says nothing.

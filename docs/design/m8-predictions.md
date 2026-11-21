@@ -2,6 +2,7 @@
 
 - **Written:** 2026-11-21, before the M8 run
 - **Author of the numbers:** Claude, drafted for Jakub Szpunar to confirm or replace before the run starts
+- **Outcome:** 12 of 22 held. See [the M8 results](../TRIAGE_CASE_STUDY.md#a-second-weaker-model-m8).
 - **Design:** [incident-triage.md](incident-triage.md). The first model's results are in [M7](m7-predictions.md) and the [case study](../TRIAGE_CASE_STUDY.md).
 
 ## Why this run
