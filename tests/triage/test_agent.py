@@ -374,6 +374,24 @@ def test_unreachable_provider_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> 
         _failing_run(unreachable)
 
 
+@pytest.mark.parametrize("status", [501, 520, 524])
+def test_any_5xx_is_retried_and_then_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    # Cloudflare's 520 to 524 can come from OpenRouter's edge. They are an
+    # outage, not a bad request, so they must not be scored as a failed run.
+    monkeypatch.setattr("triage.agent.RETRY_DELAY_SECONDS", 0)
+    calls: list[int] = []
+
+    def down(_request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(status)
+
+    with pytest.raises(ModelUnavailableError, match=f"HTTP {status}"):
+        _failing_run(down)
+    assert len(calls) == 3
+
+
 def test_routing_and_access_errors_share_the_abort_path() -> None:
     assert issubclass(ModelRoutingError, ModelUnavailableError)
     assert issubclass(ModelAccessError, ModelUnavailableError)
@@ -392,6 +410,15 @@ def test_a_provider_error_inside_a_200_stops_the_run() -> None:
     }
     with pytest.raises(ModelUnavailableError, match="Provider returned error"):
         _failing_run(lambda _request: httpx.Response(200, json=every_provider_failed))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"id": "gen-1", "choices": []}, {"id": "gen-1"}, {"choices": [{}]}],
+)
+def test_a_200_without_a_message_stops_the_run(payload: dict[str, Any]) -> None:
+    with pytest.raises(ModelUnavailableError, match="no message"):
+        _failing_run(lambda _request: httpx.Response(200, json=payload))
 
 
 def test_a_choice_that_ended_in_an_error_stops_the_run() -> None:

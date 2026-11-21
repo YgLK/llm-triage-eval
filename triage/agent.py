@@ -119,7 +119,17 @@ FINAL_PROMPT = (
     "fault also category, object, evidence and proposed_fix, from what you have "
     'already seen. Use status "unknown" if the evidence does not support a diagnosis.'
 )
-RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
+# Statuses that mean the endpoint is busy or down. Any 5xx counts, including
+# Cloudflare's 520 to 524, so an outage is never scored as a failed run.
+RETRY_STATUSES = {408, 429}
+
+
+def _retryable(response: httpx.Response | None) -> bool:
+    if response is None:
+        return True
+    return response.status_code in RETRY_STATUSES or response.status_code >= 500
+
+
 RETRY_DELAY_SECONDS = 3
 # A server's Retry-After is honored up to this cap, so a bad value can't hang a run.
 MAX_RETRY_AFTER_SECONDS = 120
@@ -242,7 +252,7 @@ def _call_model(
             )
         except httpx.HTTPError as exc:
             response, error = None, type(exc).__name__
-        if response is not None and response.status_code not in RETRY_STATUSES:
+        if not _retryable(response):
             break
         if attempt + 1 < MODEL_ATTEMPTS:
             wait = _retry_after(response)
@@ -269,7 +279,7 @@ def _call_model(
             f"no endpoint matches the pinned provider (HTTP {response.status_code}): "
             f"{response.text[:300]}"
         )
-    if response is None or response.status_code in RETRY_STATUSES:
+    if response is None or _retryable(response):
         status = response.status_code if response is not None else None
         trace(
             {
@@ -306,10 +316,13 @@ def _call_model(
         raise ModelUnavailableError(
             f"the model provider failed inside a 200 response: {str(error_body)[:300]}"
         )
-    if "choices" not in payload:
-        trace({"type": "model_error", "step": step, "body": payload})
-        return None
-    message: dict[str, Any] = payload["choices"][0]["message"]
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        # A 200 with no message is still a provider failure, never the agent's.
+        trace({"type": "model_error", "step": step, "status": 200, "body": payload})
+        raise ModelUnavailableError(
+            f"the model provider sent a 200 response with no message: {str(payload)[:300]}"
+        )
     trace(
         {
             "type": "model_message",
