@@ -23,8 +23,8 @@ from typing import Any
 
 from triage import cluster
 from triage.fix import ALLOWED_KINDS, verify_fix
-from triage.harness import InvalidScenarioError, prepare
 from triage.scenario import load_scenario
+from triage.scenario_setup import InvalidScenarioError, prepare
 from triage.summary import read_results
 
 SCENARIO_ROOT = Path("scenarios")

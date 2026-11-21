@@ -8,8 +8,10 @@ that every runnable module has an entry under Commands.
 
 | Task | Code | Representative test | Verify command |
 | --- | --- | --- | --- |
-| Harness (run loop, scoring, run folder) | `triage/harness.py`, `triage/arms.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
-| Run summary (Markdown tables, reading `results.jsonl`) | `triage/summary.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
+| Harness (CLI, run loop, arms, writing the run folder) | `triage/harness.py`, `triage/arms.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
+| Scenario setup (healthy app, fault injection, symptom wait, RBAC self-check) | `triage/scenario_setup.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
+| Scoring (diagnosis against the answer key, evidence quotes, token usage) | `triage/scoring.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
+| Run summary (Markdown tables, reading `results.jsonl`, run folder location) | `triage/summary.py` | `tests/triage/test_harness.py` | `uv run pytest tests/triage/test_harness.py -q` |
 | Scenario templates | `triage/scenario.py`, `scenarios/` | `tests/triage/test_scenario.py` | `uv run pytest tests/triage/test_scenario.py -q` |
 | Symptom and recovery checks | `triage/checks.py` | `tests/triage/test_checks.py` | `uv run pytest tests/triage/test_checks.py -q` |
 | Cluster lifecycle (kind, namespaces, RBAC, local registry) | `triage/cluster.py`, `triage/kind-config.yaml` | `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |

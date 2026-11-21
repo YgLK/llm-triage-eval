@@ -18,8 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from triage.arms import ALL_ARMS, DOCS_ARM, RULES_ARM, RUNBOOK_ARM
-from triage.harness import OUTPUT_ROOT
-from triage.summary import read_results, summarize
+from triage.summary import OUTPUT_ROOT, read_results, summarize
 
 Results = list[dict[str, Any]]
 

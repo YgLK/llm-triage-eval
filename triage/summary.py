@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 from triage.arms import ALL_ARM, RUNBOOK_ARM, TIER_ORDER
 
-if TYPE_CHECKING:
-    from pathlib import Path
+OUTPUT_ROOT = Path("outputs/triage/runs")
 
 
 def read_results(path: Path) -> list[dict[str, Any]]:

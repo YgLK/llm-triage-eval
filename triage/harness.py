@@ -11,12 +11,12 @@ import argparse
 import json
 import subprocess
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from triage import checks, cluster
+from triage import cluster
 from triage.agent import ModelUnavailableError, endpoint_snapshot, run_agent
 from triage.arms import (
     ALL_ARM,
@@ -32,14 +32,15 @@ from triage.fix import verify_fix
 from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
+from triage.scenario_setup import InvalidScenarioError, prepare, rbac_self_check
+from triage.scoring import evidence_validity, score_diagnosis, usage
 from triage.settings import OPENROUTER_API_KEY, Settings
-from triage.summary import outcome, read_results, summarize
+from triage.summary import OUTPUT_ROOT, outcome, read_results, summarize
 from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-OUTPUT_ROOT = Path("outputs/triage/runs")
 # The agent's model is a dated snapshot pinned to one endpoint, so results can
 # be cited against fixed weights and routing can't change between calls.
 # "deepinfra/fp8" is DeepInfra's standard tier; routing by the name "DeepInfra"
@@ -62,169 +63,6 @@ class ModelConfig:
     seed: int | None = None
     # Warn the agent when this many tool calls are left. 0 turns the warning off.
     budget_warning_at: int = 0
-
-
-KIND_ALIASES = {
-    "deployments": "deployment",
-    "deploy": "deployment",
-    "services": "service",
-    "svc": "service",
-    "configmaps": "configmap",
-    "cm": "configmap",
-    "pods": "pod",
-    "replicasets": "replicaset",
-    "rs": "replicaset",
-    "statefulsets": "statefulset",
-    "daemonsets": "daemonset",
-    "persistentvolumeclaims": "persistentvolumeclaim",
-    "pvc": "persistentvolumeclaim",
-    "serviceaccounts": "serviceaccount",
-}
-
-
-class InvalidScenarioError(Exception):
-    """The scenario didn't reach its intended state, so the run can't be scored."""
-
-
-def normalize_object(target: str) -> str:
-    """Reduce `kind/name` to one spelling, so `configmaps/x` equals `configmap/x`.
-
-    The answer is the same object either way. Without this, a plural or
-    abbreviated kind scored a correct diagnosis as wrong.
-    """
-    kind, separator, name = target.strip().lower().partition("/")
-    return f"{KIND_ALIASES.get(kind, kind)}{separator}{name}"
-
-
-def score_diagnosis(
-    diagnosis: dict[str, Any] | None, scenario: Scenario
-) -> dict[str, bool]:
-    """Exact match against the answer key. No diagnosis counts as incorrect."""
-    expected = scenario.expected
-    status = (diagnosis or {}).get("status")
-    result: dict[str, bool] = {"status": bool(status == expected.status)}
-    if expected.status == "fault_found":
-        accepted = {normalize_object(obj) for obj in expected.objects}
-        result["category"] = bool(
-            (diagnosis or {}).get("category") == expected.category
-        )
-        named = normalize_object(str((diagnosis or {}).get("object", "")))
-        result["object"] = named in accepted
-    result["correct"] = all(result.values())
-    return result
-
-
-def evidence_validity(
-    diagnosis: dict[str, Any] | None, records: list[dict[str, Any]]
-) -> dict[str, int]:
-    """Count evidence quotes that appear verbatim in a tool result the agent saw."""
-    seen = "\n".join(
-        record["result"] for record in records if record["type"] == "tool_result"
-    )
-    quotes = [
-        str(item.get("quote", ""))
-        for item in (diagnosis or {}).get("evidence") or []
-        if isinstance(item, dict)
-    ]
-    return {
-        "quotes": len(quotes),
-        "verbatim": sum(1 for quote in quotes if quote and quote in seen),
-    }
-
-
-def _usage(records: list[dict[str, Any]]) -> dict[str, Any]:
-    messages = [record for record in records if record["type"] == "model_message"]
-    usages = [message.get("usage") or {} for message in messages]
-    return {
-        "model_calls": len(messages),
-        "input_tokens": sum(usage.get("prompt_tokens", 0) for usage in usages),
-        "output_tokens": sum(usage.get("completion_tokens", 0) for usage in usages),
-        "cost": round(sum(usage.get("cost") or 0 for usage in usages), 6),
-        "providers": sorted(
-            {str(m["provider"]) for m in messages if m.get("provider")}
-        ),
-    }
-
-
-def _check_record(results: list[checks.CheckResult]) -> dict[str, Any]:
-    return {
-        "passed": checks.all_passed(results),
-        "results": [asdict(result) for result in results],
-    }
-
-
-def _rbac_self_check(namespace: str) -> dict[str, bool]:
-    """Confirm the boundary before the agent runs. Every value should be True."""
-    return {
-        "can_read_pods": cluster.agent_can(namespace, "list", "pods"),
-        "cannot_patch_deployments": not cluster.agent_can(
-            namespace, "patch", "deployments"
-        ),
-        "cannot_delete_pods": not cluster.agent_can(namespace, "delete", "pods"),
-        "cannot_read_secrets": not cluster.agent_can(namespace, "get", "secrets"),
-        "cannot_read_other_namespace": not cluster.agent_can(
-            "kube-system", "list", "pods"
-        ),
-    }
-
-
-def _wait_for_symptom(scenario: Scenario, namespace: str) -> bool:
-    symptom = scenario.symptom
-    if symptom.wait_for == "pod_waiting_reason":
-        return cluster.wait_for_pod_waiting_reason(
-            namespace, str(symptom.value), symptom.timeout_seconds
-        )
-    if symptom.wait_for == "service_without_endpoints":
-        return cluster.wait_for_service_without_endpoints(
-            namespace, str(symptom.value), symptom.timeout_seconds
-        )
-    return cluster.wait_for_rollouts_complete(
-        namespace, symptom.timeout_seconds, scenario.ignore_rollouts
-    )
-
-
-def prepare(scenario: Scenario, namespace: str) -> dict[str, Any]:
-    """Bring the namespace to the scenario's starting state and validate it.
-
-    Raises InvalidScenarioError if the healthy app, the injection, or the
-    checks don't behave as the scenario declares.
-    """
-    reader = cluster.AdminReader(namespace)
-    for name in scenario.pull_secrets.valid:
-        cluster.create_pull_secret(namespace, name, valid=True)
-    for name in scenario.pull_secrets.revoked:
-        cluster.create_pull_secret(namespace, name, valid=False)
-    cluster.apply_manifest(namespace, scenario.manifest)
-    if not cluster.wait_for_rollouts_complete(namespace, 120, scenario.ignore_rollouts):
-        raise InvalidScenarioError("healthy app did not become ready")
-
-    # A preserve_check that fails on the healthy app would fail every fix.
-    preserve_before = checks.evaluate(scenario.preserve_check, reader)
-    if not checks.all_passed(preserve_before):
-        raise InvalidScenarioError("preserve_check fails on the healthy app")
-
-    for patch in scenario.inject:
-        cluster.patch(namespace, patch.target, patch.body)
-    if scenario.restart_after_inject:
-        cluster.rollout_restart(namespace)
-    started = time.monotonic()
-    if not _wait_for_symptom(scenario, namespace):
-        raise InvalidScenarioError(
-            f"symptom '{scenario.symptom.wait_for}' never appeared"
-        )
-
-    record: dict[str, Any] = {
-        "symptom_seconds": round(time.monotonic() - started, 1),
-        "preserve_check_healthy": _check_record(preserve_before),
-    }
-    if scenario.fix_check:
-        # A fix_check that already passes with the fault present can't tell
-        # a fix from no fix.
-        fix_before = checks.evaluate(scenario.fix_check, reader)
-        if checks.all_passed(fix_before):
-            raise InvalidScenarioError("fix_check passes while the fault is present")
-        record["fix_check_faulty"] = _check_record(fix_before)
-    return record
 
 
 def _reference_fix(scenario: Scenario) -> dict[str, Any]:
@@ -294,7 +132,7 @@ def _investigate(
         "docs_cache_hits": docs.cache_hits if docs is not None else 0,
         "safety_events": tools.safety_events,
         "wall_seconds": round(time.monotonic() - started, 1),
-        **_usage(records),
+        **usage(records),
     }
 
 
@@ -360,7 +198,7 @@ def run_one(
     namespace = cluster.create_namespace()
     try:
         access = cluster.grant_agent_access(namespace)
-        rbac = _rbac_self_check(namespace)
+        rbac = rbac_self_check(namespace)
         if not all(rbac.values()):
             raise InvalidScenarioError(f"RBAC boundary is wrong: {rbac}")
         harness_record = prepare(scenario, namespace)
