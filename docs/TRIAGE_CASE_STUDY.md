@@ -58,9 +58,15 @@ The final run (M7) has 263 scored agent runs on seeds 11, 12 and 13, plus 24 run
 
 ### Fix success
 
-Successful fixes by tier and arm. A cell has 18 runs, except the runbook tier without runbooks, which has 6 by design, and the runbook tier in `all`, which lost one run.
+A test is one scenario on one seed: 2 scenarios and 3 seeds give 6 tests per tier, the same in every arm. A test passes only when every repeat of it produced a successful fix. Tests passed by tier and arm:
 
-The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 17/17. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
+|---|---|---|---|---|
+| Plain | 6/6 | 6/6 | 6/6 | 5/6 |
+| Runbook | 0/6 | 6/6 | 0/6 | 4/6 |
+| Hard | 6/6 | 6/6 | 6/6 | 5/6 |
+
+The same results counted per run. Each test has 3 repeats, except the runbook tier without runbooks, which has 1 by design, and one test of `all` on the runbook tier, which lost a run. One repeat is enough there: without the runbook the fix can't succeed, so the test fails on its first repeat and more repeats could not change that.
 
 | Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
 |---|---|---|---|---|
@@ -68,14 +74,20 @@ The `all` cell on the runbook tier is the one number here that depends on a limi
 | Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
 | Hard | 18/18 | 18/18 | 18/18 | 17/18 |
 
+The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 17/17 runs and 6/6 tests. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
+
 ### Diagnosis accuracy
+
+Tests where every repeat was diagnosed correctly. `rules` has no model and runs once per test.
 
 | Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) | `rules` |
 |---|---|---|---|---|---|
-| Plain | 18/18 | 18/18 | 18/18 | 18/18 | 6/6 |
-| Runbook | 6/6 | 18/18 | 6/6 | 16/17 | 6/6 |
-| Hard | 18/18 | 18/18 | 18/18 | 18/18 | 0/6 |
-| Healthy | 18/18 | 18/18 | 18/18 | 18/18 | 6/6 |
+| Plain | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
+| Runbook | 6/6 | 6/6 | 6/6 | 5/6 | 6/6 |
+| Hard | 6/6 | 6/6 | 6/6 | 6/6 | 0/6 |
+| Healthy | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
+
+Counted per run, every agent cell is all correct except `all` on the runbook tier, 16/17.
 
 ### What the run shows
 
