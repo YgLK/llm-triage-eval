@@ -2,6 +2,7 @@
 
 - **Written:** 2026-11-16, before the M7 run
 - **Author of the numbers:** Claude, drafted for Jakub Szpunar to confirm or replace before the run starts
+- **Outcome:** 20 of 23 held. See [the M7 results](../TRIAGE_CASE_STUDY.md#results).
 - **Design:** [incident-triage.md](incident-triage.md)
 
 ## Why this file exists

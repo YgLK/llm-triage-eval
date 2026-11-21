@@ -1,7 +1,7 @@
 # Incident Triage: Problems, Trade-offs and Decisions
 
 > Sources: design review and build sessions for milestones M1 to M5, 2026-11-15; local harness runs in `outputs/triage/runs/` (git-ignored); `docs/design/incident-triage.md`; `docs/adr/`
-> Updated: 2026-11-21 (V4 Flash results retired; M7 bypass count corrected; parallel runs and registry fixes)
+> Updated: 2026-11-21 (M8 Mistral Small 3.2 run; pass^k headline; V4 Flash results retired; M7 bypass count corrected; parallel runs and registry fixes)
 
 ## Overview
 
@@ -313,7 +313,7 @@ The lesson for this harness: M7's ceiling results were about the model. A source
 - **The agent can't abstain on a fix.** Without the needed fact it never answers `unknown`. It guesses a value, or in 2 of 12 runs puts a placeholder in the patch, which is an abstention the submission has no field for. This is the main weakness M7 shows.
 - **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. Measured by replay in the M7 section; the evaluation rule itself is unchanged.
 - **A misspelled field passes validation** and is applied as a change to nothing.
-- **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
+- **The hard tier isn't hard on DeepSeek, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs (though M8 showed the hard tier still separates weaker models: 2–3/18 on Mistral).
 - **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
 - **Deterministic analyzer as a tool (efficiency, not M7 accuracy).** Exposing a `k8sgpt`- or `kube-state-metrics`-style namespace health sweep as a single tool wouldn't raise M7 accuracy (already at ceiling), but could cut the tool-call budget sharply—especially on healthy controls (67/72 used all 15 calls) and larger real namespaces. Main risk to test: anchoring on loud unrelated alerts (red herrings) instead of correlating with the incident report.
 - **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects.
@@ -322,4 +322,4 @@ Solved since the earlier runs: empty submissions (validation, repair and the pla
 
 ## Limits
 
-Two models (M7, M8) from one provider. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on one to two templates each.
+Two models (M7, M8) from one provider. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on two templates each.

@@ -2,7 +2,7 @@
 
 - **Status:** Built. M1 to M8 are done, and the results are in the [case study](../TRIAGE_CASE_STUDY.md).
 - **Author:** Jakub Szpunar
-- **Last updated:** 2026-11-15 (brought in line with the code after M5)
+- **Last updated:** 2026-11-22 (brought in line with M7, M8 and run-input tracking)
 - **Decisions:** [ADR index](../adr/README.md)
 - **Why it has this form:** [problems, trade-offs and decisions](../../wiki/triage/incident-triage-decisions.md), which also holds the results so far
 
@@ -55,7 +55,6 @@ Deferred to v2:
 - A prompt-injection fault.
 - A k8sgpt baseline.
 - A UI, including the Workbench and a demo approval flow.
-- Running scenarios in parallel.
 
 ## Architecture
 
@@ -162,7 +161,7 @@ Namespace names are opaque (`sc-<random>`). A name derived from the scenario ID 
 | Plain | Cluster state alone is enough. | `image-pull/wrong-tag`, `service/selector-mismatch` |
 | Runbook-dependent | The fix needs a fact that is not observable in the cluster. | `runbook/region-code`, `runbook/pull-secret` |
 | Docs-dependent | The fix depends on version-specific Kubernetes behavior. | None. A fault that needs public docs for its fix could not be constructed. |
-| Hard | Red herrings, or a cause one hop away from the symptom. | `hard/target-port`, which turned out not to be hard |
+| Hard | Red herrings, or a cause one hop away from the symptom. | `hard/target-port`, `hard/red-herring` (both solved by DeepSeek in M7; separated Mistral in M8) |
 | Healthy control | Nothing is broken. The correct answer is `no_fault`. | `healthy/steady`, `healthy/recent-rollout` |
 
 **Runbook-dependent scenarios.** A runbook is necessary only when the fix contains a fact the agent can't read from the cluster or guess. Keeping that fact out of the cluster took more care than expected, because Kubernetes keeps history in several places.
@@ -180,7 +179,7 @@ Faults where the answer is visible in the cluster don't belong in this tier. Tha
 
 ### Harness
 
-Runs happen one at a time. Each combination of scenario, seed, arm and repeat gets its own namespace, so one arm's fix can't affect another's. For each run, the harness:
+Runs happen one at a time by default (`--workers` can run multiple incidents concurrently in separate namespaces; comparison runs stay serial). Each combination of scenario, seed, arm and repeat gets its own namespace, so one arm's fix can't affect another's. For each run, the harness:
 
 1. Creates a fresh namespace with an opaque name and renders the scenario for the seed.
 2. Binds the agent's service account to the read-only role in that namespace only, and asks the API server to confirm the boundary: the agent can list pods, and can't patch, delete, read Secrets or read another namespace.
@@ -194,7 +193,7 @@ Runs happen one at a time. Each combination of scenario, seed, arm and repeat ge
 
 If step 3, 4, 5 or 6 fails, the run is marked invalid and not scored. `--reference-fix` replaces step 7 with the scenario's own reference fix, which validates the scenario and the fix pipeline with no model calls.
 
-Each evaluation writes a run folder under `outputs/triage/runs/` with a manifest, one result per run, one trace per run and a Markdown summary.
+Each evaluation writes a run folder under `outputs/triage/runs/` with a manifest, `prompt.md`, copies of the scenario and runbook inputs under `inputs/`, one result per run, one trace per run and a Markdown summary. Committed reports and input hashes for reported runs are indexed in [runs.md](../runs.md).
 
 The harness alone holds the admin kubeconfig. See [ADR 0002](../adr/0002-kind-namespace-per-scenario.md).
 
@@ -286,7 +285,7 @@ Two more arms exist for validation and comparison. Neither calls a model.
 
 ### Predictions
 
-Predictions were written and committed before the full run in M7, as one expected fix-success value per tier and arm, with ranges. They are in [m7-predictions.md](m7-predictions.md), with the run's settings and what would change the conclusion. They were not blind, because exploratory runs had been seen. The [case study](../TRIAGE_CASE_STUDY.md#predictions) shows each missed prediction next to its outcome: 20 of 23 held.
+Predictions were written and committed before the full run in M7, as one expected fix-success value per tier and arm, with ranges. They are in [m7-predictions.md](m7-predictions.md), with the run's settings and what would change the conclusion. They were not blind, because exploratory runs had been seen. The [case study](../TRIAGE_CASE_STUDY.md#predictions) shows each missed prediction next to its outcome: 20 of 23 held. M8 repeated the protocol on Mistral Small 3.2 24B with [m8-predictions.md](m8-predictions.md) committed first: 12 of 22 held.
 
 ### Metrics
 
@@ -314,10 +313,11 @@ Every metric uses the full scenario count as its denominator. Failures, timeouts
 
 - The model, provider and inference settings are defaults in `triage/harness.py` and recorded in each run's manifest, with the git commit, the node image and the tool versions.
 - **Prompt version.** Every prompt the agent sends lives in `triage/prompts.py`, so that file's history is the prompt's history. `PROMPT_VERSION` labels the current text, and the manifest records it as `prompt_version`, next to `prompt_sha`. `prompt_sha` is a hash of everything fixed that the model is told: the prompts plus every tool schema, including `submit_diagnosis`. `tests/triage/test_prompts.py` pins each version to its hash, so changing a prompt or a schema without bumping the version fails the tests. The text is in `prompt.md` in each run folder. A version and a hash still identify the prompt if the git history is rewritten or the project moves to another repository; a git commit doesn't. The DeepSeek and Mistral runs both used `v1`. Tool error strings and per-run values (namespace, incident report) aren't covered.
+- **Inputs and runbook index.** Each run folder copies `scenarios/` and `runbooks/` into `inputs/` and records `scenarios_sha`, `runbooks_sha`, `runbook_index_sha` and `retrieval` (embedding model, top k, distance) in the manifest. Before any runbooks arm starts, the harness checks that the pgvector index matches the current files and retrieval settings. Reported runs and their committed artifacts are indexed in [runs.md](../runs.md).
 - Context7 responses are cached with the library ID and update date. The cache only replays identical query strings, and the agent's queries vary between runs, so docs arms are not strictly reproducible. The report records the snapshot dates and the cache hit rate.
 - Parameter seeds are recorded in the run manifest, and every arm sees the same seeds.
 - The kind node image is pinned by digest. App images are preloaded and pinned by tag.
-- Scenarios run serially, so resource contention can't differ between arms.
+- Comparison runs execute serially (`--workers 1`), so resource contention can't differ between arms.
 
 ## Reuse from SupportGraph
 
@@ -334,15 +334,15 @@ v1 is 6 to 8 fault templates in about 3 weeks. Estimates are rough.
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Commit pending work, ignore `.audit/`, retire `docs/01_why_aws_rag_doesnt_help.md` | Done, except the retired file, which is still in the working tree |
+| M0 | Commit pending work, ignore `.audit/`, retire `docs/01_why_aws_rag_doesnt_help.md` | Done |
 | M1 | Spike: kind cluster, one injected fault, cluster tools only, one model run | Done |
 | M2 | Scenario format, harness, namespace and RoleBinding lifecycle, 2 plain scenarios, 2 healthy controls | Done |
 | M3 | Fix validation, application and checks, including global invariants | Done |
 | M4 | Hand-written agent loop, structured output, agent trace format | Done |
-| M5 | Runbooks and distractors, runbook index, runbook-dependent and hard scenarios | Done. The hard tier needs a second, harder scenario. |
+| M5 | Runbooks and distractors, runbook index, runbook-dependent and hard scenarios | Done |
 | M6 | Context7 tool with cache, one docs-dependent scenario | Done, without the scenario. In a 64-run comparison the docs arm matched the cluster-only arm in every cell. |
 | M7 | Predictions committed, then all arms, repeats and report | Done. 263 scored runs on unseen seeds; 20 of 23 predictions held. |
-| M8 | README, case study and results write-up | Done |
+| M8 | README, case study, results write-up, and second-model run on Mistral Small 3.2 24B | Done. 264 scored runs; 12 of 22 predictions held. |
 
 Fix verification moved ahead of the agent because the headline metric depends on it.
 
@@ -352,17 +352,16 @@ Fix verification moved ahead of the agent because the headline metric depends on
 
 - **Self-authored runbooks can bias the eval.** Mitigation: write runbooks and distractors before the scenarios that need them, and keep scenarios where runbooks don't help.
 - **The sample is small.** 6 to 8 templates can show a clear effect in one tier, not rank the arms overall. The report presents per-template results and avoids aggregate claims the intervals don't support.
-- **One model.** Every reported result is on `deepseek/deepseek-v4.1-flash-1017`. This doc does not use the earlier exploratory runs on `deepseek/deepseek-v4-flash` as evidence, because they are not comparable. A source effect still can't be told apart from a model effect without a full run on a second model.
+- **Two models, one provider.** Reported results cover `deepseek/deepseek-v4.1-flash-1017` (M7) and `mistralai/mistral-small-3.2-24b-instruct` (M8), both via DeepInfra. Earlier exploratory runs on `deepseek/deepseek-v4-flash` are retired as not comparable. The source ranking held on both models, while effect size depended strongly on model capability.
 - **The docs tier may show nothing.** That is the predicted result, and it is consistent with the AWS case study. It is reported as a finding.
 - **Plain scenarios may saturate.** This is expected. The tiers exist so that saturation in one doesn't hide differences in another.
 - **Context7 free tier is 1,000 calls a month.** Agent queries vary, so cache hits will be partial. Uncached runs of the two docs arms need a call budget.
 
 ### Open questions
 
-- **Failure attribution.** After the first full run in M7, add failure attribution: first error step and error class, computed from traces where possible. The class list waits for real failures.
-- **The hard tier isn't hard,** and **healthy controls use the whole tool budget.** See the wiki article's open problems.
-- **Which feature gate the docs scenario uses,** and whether the field is dropped as expected on the pinned node version.
-- **Whether to keep LangSmith-hosted datasets.** Scenario evals may only need local run folders.
+- **Abstaining on a fix.** Without a needed private fact, the agent guesses or inserts a placeholder because the submission schema has no way to withhold a fix.
+- **Validator allowlist and schema strictness.** `ServiceAccount` is excluded from the patch allowlist (measured by replay in M7), and unknown top-level patch fields pass server-side dry-run as no-ops.
+- **Hard-tier ceiling on stronger models** and **healthy-control budget use.** See the [wiki article's open problems](../../wiki/triage/incident-triage-decisions.md#open-problems).
 
 ### Resolved
 

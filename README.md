@@ -6,7 +6,7 @@ The question it answers: **what does each knowledge source add?** The agent can 
 
 > **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
-**Where to read.** Start with the [case study](docs/TRIAGE_CASE_STUDY.md). The [predictions](docs/design/m7-predictions.md) were committed before the final run. The [run index](docs/runs.md) lists each reported run with its model, prompt version and input hashes, and links its results. The [decision records](docs/adr/README.md) explain the main design choices, one page each. The [design doc](docs/design/incident-triage.md) and the [decisions log](wiki/triage/incident-triage-decisions.md) are the full reference.
+**Where to read.** Start with the [case study](docs/TRIAGE_CASE_STUDY.md). The predictions were committed before each run ([M7](docs/design/m7-predictions.md), [M8](docs/design/m8-predictions.md)). The [run index](docs/runs.md) lists each reported run with its model, prompt version and input hashes, and links its results. The [decision records](docs/adr/README.md) explain the main design choices, one page each. The [design doc](docs/design/incident-triage.md) and the [decisions log](wiki/triage/incident-triage-decisions.md) are the full reference.
 
 ## Results
 
@@ -68,9 +68,11 @@ Three design choices carry most of the weight:
 | `scenarios/` | Eight scenario templates: two plain faults, two that need a runbook, two hard ones and two healthy controls. |
 | `runbooks/` | Thirteen runbooks and incident reviews, including the distractors. |
 | `tests/triage/` | Offline tests. They need no cluster and no model. |
+| `results/` | Committed reports, scored `results.jsonl`, manifests, prompts and input snapshots for each reported run. |
 | `docs/TRIAGE_CASE_STUDY.md` | The method, results and limits. |
+| `docs/runs.md` | Index of reported runs with model, prompt version, input hashes and retrieval settings. |
 | `docs/design/incident-triage.md` | The system design, with [ADRs](docs/adr/README.md) for the main decisions. |
-| `docs/design/m7-predictions.md` | Predictions committed before the final run. |
+| `docs/design/m7-predictions.md`, `m8-predictions.md` | Predictions committed before the M7 and M8 runs. |
 | `wiki/triage/incident-triage-decisions.md` | Every problem and trade-off behind the design, and what each run exposed. |
 | `docs/MAP.md` | Where to change what, kept in sync by a test. |
 
@@ -103,7 +105,7 @@ Run the rules baseline, which also needs no model:
 uv run python -m triage.harness --seeds 1 --arms rules
 ```
 
-Each evaluation writes a folder under `outputs/triage/runs/` with a manifest, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
+Each evaluation writes a folder under `outputs/triage/runs/` with a manifest, `prompt.md`, copies of the scenario and runbook inputs under `inputs/`, one result and one trace per run, and a Markdown summary. `--arms`, `--seeds`, `--repeats`, `--only` and `--model` select what runs.
 
 Run the offline tests:
 
@@ -124,7 +126,7 @@ The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LE
 
 ## Limits
 
-One model and one provider. Two scenario templates per tier. Runbooks and scenarios written by the same author. Synthetic single-fault incidents in a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.
+Two models, one provider. Two scenario templates per tier. Runbooks and scenarios written by the same author. Synthetic single-fault incidents in a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.
 
 ## Data and attribution
 

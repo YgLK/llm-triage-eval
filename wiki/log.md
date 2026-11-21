@@ -77,3 +77,7 @@
 
 ## [2026-11-20] ingest | Endpoint pin and precision
 - Updated: Incident Triage: Problems, Trade-offs and Decisions
+
+## [2026-11-21] ingest | Second model run (M8), pass^k headline, and V4 Flash retirement
+- Updated: Incident Triage: Problems, Trade-offs and Decisions
+- Updated: Knowledge Base Index

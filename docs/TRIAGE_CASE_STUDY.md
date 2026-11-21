@@ -183,7 +183,7 @@ One run (`runbook/pull-secret`, seed 12, `all`, repeat 1) ended in a harness err
 
 M8 repeats M7 with `mistralai/mistral-small-3.2-24b-instruct`, an open-weights 24B model from another family. Its host is the same (`deepinfra/fp8`) and so are the arms, scenarios, seeds and repeats. The [predictions](design/m8-predictions.md) were committed first, and the run used a git worktree pinned to that commit (`bd7daf6`). It produced 264 scored agent runs and none were invalid. The rules baseline uses no model, so it wasn't rerun.
 
-**How it was run.** The run went one tier and one seed at a time, 18 harness invocations with 1 worker each. A step that failed would have waited 10 minutes and started over from scratch. None failed. Two earlier launches were stopped and their runs discarded. One was stopped by hand to fix the log output. The other stopped after 49 runs, when DeepInfra rate-limited the model (HTTP 429, `engine_overloaded`). Only steps that completed are counted. The script and logs are kept with the combined report in `outputs/triage/m8/`.
+**How it was run.** The run went one tier and one seed at a time, 18 harness invocations with 1 worker each. A step that failed would have waited 10 minutes and started over from scratch. None failed. Two earlier launches were stopped and their runs discarded. One was stopped by hand to fix the log output. The other stopped after 49 runs, when DeepInfra rate-limited the model (HTTP 429, `engine_overloaded`). Only steps that completed are counted. The script, manifests, inputs and combined report are committed in [`results/mistral-small-3.2/`](../results/mistral-small-3.2/) (indexed in [runs.md](runs.md)); the raw logs and traces stay local in `outputs/triage/m8/`.
 
 ### Fix success
 
@@ -253,7 +253,7 @@ uv run python -m triage.harness --reference-fix --seeds 1
 uv run python -m triage.harness --seeds 1 --only image-pull
 ```
 
-The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/triage/runs/` with a manifest (model, provider, prompt version and hash, git commit, node image), the prompt itself in `prompt.md`, one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it. The system prompt and tool schemas are the same for every run in a folder, so they are written once, to `prompt.md`.
+The first harness command applies every scenario's reference fix and calls no model. The second runs the agent on one scenario. Each evaluation writes a folder under `outputs/triage/runs/` with a manifest (model, provider, prompt version and hash, input and runbook-index hashes, retrieval settings, git commit, node image), the prompt itself in `prompt.md`, copies of the scenario and runbook files under `inputs/`, one result per run, one trace per run and a Markdown summary. A trace holds every model message, tool call and tool result as the model received it. The system prompt and tool schemas are the same for every run in a folder, so they are written once, to `prompt.md`. Committed reports, scored results, manifests and input snapshots for M7 and M8 are indexed in [runs.md](runs.md).
 
 ## Limits
 
