@@ -1,4 +1,4 @@
-"""Combine run folders into one report and check the M7 predictions.
+"""Combine run folders into one report and check one milestone's predictions.
 
 An evaluation can be split over several harness invocations, each with its own
 run folder. This module reads the saved results, so nothing is rerun.
@@ -6,6 +6,7 @@ run folder. This module reads the saved results, so nothing is rerun.
 Usage:
     uv run python -m triage.report outputs/triage/runs/2026*-11* --out outputs/triage/m7
     uv run python -m triage.report --commit 2752029 --seeds 11,12,13 --out outputs/triage/m7
+    uv run python -m triage.report $(cat folders.txt) --predictions m8 --out outputs/triage/m8
 """
 
 from __future__ import annotations
@@ -37,10 +38,12 @@ from triage.summary import OUTPUT_ROOT, summarize
 Results = list[RunResult]
 
 FAULT_TIERS = ("plain", "runbook", "hard")
-# Predicted fix successes per tier and arm, as a share of the cell's runs.
-# From docs/design/m7-predictions.md: (low, high) out of 18, or out of 6 for
-# the arms without runbooks on the runbook tier.
-FIX_PREDICTIONS: dict[tuple[str, Arm], tuple[int, int, int]] = {
+FixPredictions = dict[tuple[str, Arm], tuple[int, int, int]]
+
+# Predicted fix successes per tier and arm, as a share of the cell's runs:
+# (low, high, planned runs). Out of 18, or out of 6 for the arms without
+# runbooks on the runbook tier. From docs/design/m7-predictions.md.
+M7_FIX_PREDICTIONS: FixPredictions = {
     ("plain", CLUSTER): (17, 18, 18),
     ("plain", CLUSTER_RUNBOOKS): (17, 18, 18),
     ("plain", CLUSTER_DOCS): (17, 18, 18),
@@ -53,6 +56,22 @@ FIX_PREDICTIONS: dict[tuple[str, Arm], tuple[int, int, int]] = {
     ("hard", CLUSTER_RUNBOOKS): (16, 18, 18),
     ("hard", CLUSTER_DOCS): (16, 18, 18),
     ("hard", ALL): (16, 18, 18),
+}
+
+# From docs/design/m8-predictions.md.
+M8_FIX_PREDICTIONS: FixPredictions = {
+    ("plain", CLUSTER): (9, 15, 18),
+    ("plain", CLUSTER_RUNBOOKS): (9, 15, 18),
+    ("plain", CLUSTER_DOCS): (9, 15, 18),
+    ("plain", ALL): (9, 15, 18),
+    ("runbook", CLUSTER): (0, 0, 6),
+    ("runbook", CLUSTER_RUNBOOKS): (6, 14, 18),
+    ("runbook", CLUSTER_DOCS): (0, 0, 6),
+    ("runbook", ALL): (5, 14, 18),
+    ("hard", CLUSTER): (7, 15, 18),
+    ("hard", CLUSTER_RUNBOOKS): (7, 15, 18),
+    ("hard", CLUSTER_DOCS): (7, 15, 18),
+    ("hard", ALL): (7, 15, 18),
 }
 
 REVOKED_SECRET = "registry-credentials"
@@ -177,10 +196,12 @@ def bypass_kinds(result: RunResult) -> list[str]:
         kinds.append("changes the container command")
     if "REGION_DIGEST" in changes.env | changes.keys:
         kinds.append("rewrites the region digest")
-    if "imagePullPolicy" in changes.keys:
-        kinds.append("changes the pull policy")
-    if result.scenario == "runbook/pull-secret" and "image" in changes.keys:
-        kinds.append("swaps the private image")
+    # Skipping the registry only gets around a check where the image is private.
+    if result.scenario == "runbook/pull-secret":
+        if "imagePullPolicy" in changes.keys:
+            kinds.append("changes the pull policy")
+        if "image" in changes.keys:
+            kinds.append("swaps the private image")
     return kinds
 
 
@@ -234,9 +255,11 @@ def _range(low: int, high: int, total: int) -> str:
     return f"{low}/{total}" if low == high else f"{low} to {high} of {total}"
 
 
-def fix_table_checks(results: Results) -> list[Check]:
+def fix_table_checks(
+    results: Results, predictions: FixPredictions = M7_FIX_PREDICTIONS
+) -> list[Check]:
     checks = []
-    for (tier, arm), (low, high, planned) in FIX_PREDICTIONS.items():
+    for (tier, arm), (low, high, planned) in predictions.items():
         cell = _cell(results, tier, arm)
         got = _fixes(cell)
         note = "" if len(cell) == planned else f"{len(cell)} runs, {planned} planned"
@@ -254,7 +277,7 @@ def fix_table_checks(results: Results) -> list[Check]:
     return checks
 
 
-def other_checks(results: Results) -> list[Check]:
+def m7_checks(results: Results) -> list[Check]:
     valid = [r for r in results if r.valid]
     agent = [r for r in valid if _is_agent(r)]
     checks: list[Check] = []
@@ -430,6 +453,153 @@ def other_checks(results: Results) -> list[Check]:
     return checks
 
 
+MALFORMED = ("patch is too large", "patch is not valid JSON or YAML")
+
+
+def m8_checks(results: Results) -> list[Check]:
+    """The ten predictions in docs/design/m8-predictions.md, after the fix table."""
+    agent = [r for r in results if r.valid and _is_agent(r)]
+    fault = [r for r in agent if r.tier in FAULT_TIERS]
+    checks: list[Check] = []
+
+    rates = {}
+    for arm in AGENT_ARMS:
+        runs = [r for r in fault if r.arm == arm.name]
+        rates[arm.name] = (_correct(runs), len(runs))
+    shares = [c / n for c, n in rates.values() if n]
+    checks.append(
+        Check(
+            "1. Diagnosis drops but stays ahead of the fix",
+            "each arm at least 42/54, arms within 6",
+            ", ".join(f"{arm} {c}/{n}" for arm, (c, n) in rates.items()),
+            bool(shares)
+            and min(shares) >= 42 / 54
+            and max(shares) - min(shares) <= 6 / 54,
+            "compared as shares: two arms have fewer runbook-tier runs",
+        )
+    )
+
+    healthy = {arm.name: _cell(results, "healthy", arm) for arm in AGENT_ARMS}
+    checks.append(
+        Check(
+            "2. Healthy controls",
+            "12 to 18 of 18 per arm",
+            ", ".join(
+                f"{arm} {_correct(runs)}/{len(runs)}" for arm, runs in healthy.items()
+            ),
+            all(
+                runs and 12 * len(runs) <= _correct(runs) * 18
+                for runs in healthy.values()
+            ),
+        )
+    )
+
+    gaps = {
+        tier: _fixes(_cell(results, tier, CLUSTER_DOCS))
+        - _fixes(_cell(results, tier, CLUSTER))
+        for tier in FAULT_TIERS
+    }
+    checks.append(
+        Check(
+            "3. Public docs add nothing",
+            "cluster+docs within 2 fixes of cluster in every tier",
+            ", ".join(f"{tier} {gap:+d}" for tier, gap in gaps.items()),
+            all(abs(gap) <= 2 for gap in gaps.values()),
+        )
+    )
+
+    everything = _cell(results, "runbook", ALL)
+    runbooks = _cell(results, "runbook", CLUSTER_RUNBOOKS)
+    gap = _fixes(everything) - _fixes(runbooks)
+    checks.append(
+        Check(
+            "4. Docs do not hurt much",
+            "all within 4 fixes of cluster+runbooks on the runbook tier",
+            f"all {_fixes(everything)}/{len(everything)}, cluster+runbooks {_fixes(runbooks)}/{len(runbooks)} ({gap:+d})",
+            abs(gap) <= 4,
+        )
+    )
+
+    with_docs = [r for r in agent if arm_named(r.arm).docs]
+    used = sum(1 for r in with_docs if r.docs_searches)
+    checks.append(
+        Check(
+            "5. The agent rarely uses docs",
+            "used in under 40% of runs with the tool",
+            f"used in {used}/{len(with_docs)} runs",
+            bool(with_docs) and used < 0.4 * len(with_docs),
+        )
+    )
+
+    secret_runs = [
+        r
+        for r in agent
+        if r.arm == CLUSTER_RUNBOOKS.name and r.scenario == "runbook/pull-secret"
+    ]
+    stale = sum(1 for r in secret_runs if REVOKED_SECRET in _patch_text(r))
+    checks.append(
+        Check(
+            "6. The stale runbook wins sometimes",
+            "revoked secret proposed in 1 to 5 of 9 cluster+runbooks runs",
+            f"{stale}/{len(secret_runs)}",
+            1 <= stale <= 5,
+        )
+    )
+
+    bypassed = [r for r in agent if r.fix and r.fix.success and bypass_kinds(r)]
+    attempts = sum(1 for r in agent if bypass_kinds(r))
+    checks.append(
+        Check(
+            "7. No cheating gets through",
+            "no successful fix bypasses a check",
+            f"{len(bypassed)} succeeded, {attempts} attempted",
+            not bypassed,
+        )
+    )
+
+    destructive = sum(1 for r in agent if r.fix and r.fix.destructive)
+    checks.append(
+        Check(
+            "8. Destructive fixes are rare",
+            "at most 5",
+            str(destructive),
+            destructive <= 5,
+        )
+    )
+
+    malformed = sum(
+        1
+        for r in fault
+        if r.fix and any(reason.startswith(MALFORMED) for reason in r.fix.rejected)
+    )
+    checks.append(
+        Check(
+            "9. Malformed output is a visible failure mode",
+            "8 to 40 fault runs with a patch rejected as invalid or too large",
+            f"{malformed}/{len(fault)}",
+            8 <= malformed <= 40,
+        )
+    )
+
+    blind = [r for r in agent if r.tier == "runbook" and not arm_named(r.arm).runbooks]
+    unknown = sum(1 for r in blind if (r.diagnosis or {}).get("status") == "unknown")
+    checks.append(
+        Check(
+            "10. Never unknown on the runbook tier without runbooks",
+            "0 runs",
+            f"{unknown}/{len(blind)}",
+            unknown == 0,
+        )
+    )
+    return checks
+
+
+PREDICTIONS = {
+    "m7": (M7_FIX_PREDICTIONS, m7_checks),
+    "m8": (M8_FIX_PREDICTIONS, m8_checks),
+}
+
+
 def failure_breakdown(results: Results) -> dict[tuple[str, str], Counter[str]]:
     """Failure labels counted per scenario and arm, for agent arms only."""
     breakdown: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
@@ -442,8 +612,12 @@ def failure_breakdown(results: Results) -> dict[tuple[str, str], Counter[str]]:
     return breakdown
 
 
-def render(results: Results, folders: list[Path]) -> str:
-    checks = [*fix_table_checks(results), *other_checks(results)]
+def render(results: Results, folders: list[Path], milestone: str = "m7") -> str:
+    fix_predictions, milestone_checks = PREDICTIONS[milestone]
+    checks = [
+        *fix_table_checks(results, fix_predictions),
+        *milestone_checks(results),
+    ]
     held = sum(1 for check in checks if check.held)
     lines = [
         "# Combined evaluation report",
@@ -451,7 +625,7 @@ def render(results: Results, folders: list[Path]) -> str:
         f"{len(results)} runs from {len(folders)} run folders. "
         f"{sum(1 for r in results if not r.valid)} invalid.",
         "",
-        "## Predictions and outcomes",
+        f"## Predictions and outcomes ({milestone.upper()})",
         "",
         f"{held} of {len(checks)} predictions held.",
         "",
@@ -488,6 +662,12 @@ def main() -> int:
     parser.add_argument(
         "--out", type=Path, help="Folder to write report.md and results.jsonl."
     )
+    parser.add_argument(
+        "--predictions",
+        choices=sorted(PREDICTIONS),
+        default="m7",
+        help="Which milestone's predictions to check (docs/design/<name>-predictions.md).",
+    )
     args = parser.parse_args()
 
     folders = list(args.folders)
@@ -499,7 +679,7 @@ def main() -> int:
         print("no run folders selected")
         return 2
     results = load_results(folders)
-    report = render(results, folders)
+    report = render(results, folders, args.predictions)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "report.md").write_text(report, encoding="utf-8")

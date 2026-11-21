@@ -6,26 +6,30 @@ The question it answers: **what does each knowledge source add?** The agent can 
 
 > **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
-**Where to read.** Start with the [case study](docs/TRIAGE_CASE_STUDY.md). The [predictions](docs/design/m7-predictions.md) were committed before the final run. The [decision records](docs/adr/README.md) explain the main design choices, one page each. The [design doc](docs/design/incident-triage.md) and the [decisions log](wiki/triage/incident-triage-decisions.md) are the full reference.
+**Where to read.** Start with the [case study](docs/TRIAGE_CASE_STUDY.md). The [predictions](docs/design/m7-predictions.md) were committed before the final run. The [run index](docs/runs.md) lists each reported run with its model, prompt version and input hashes, and links its results. The [decision records](docs/adr/README.md) explain the main design choices, one page each. The [design doc](docs/design/incident-triage.md) and the [decisions log](wiki/triage/incident-triage-decisions.md) are the full reference.
 
 ## Results
 
-The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
+The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. A test is one scenario on one seed, so every arm gets the same 6 tests per tier. A test passes only when every repeat of it produced a successful fix. Tests passed by tier and arm:
 
 | Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
 |---|---|---|---|---|
-| Plain | 18/18 | 18/18 | 18/18 | 17/18 |
-| Runbook | 0/6 | 18/18 | 0/6 | 14/17 |
-| Hard | 18/18 | 18/18 | 18/18 | 17/18 |
+| Plain | 6/6 | 6/6 | 6/6 | 5/6 |
+| Runbook | 0/6 | 6/6 | 0/6 | 4/6 |
+| Hard | 6/6 | 6/6 | 6/6 | 5/6 |
 
-- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
+Only four tests split across their repeats, all in `all`. The [case study](docs/TRIAGE_CASE_STUDY.md#fix-success) lists them with what went wrong.
+
+- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it passed all 6 tests, and never followed a stale or staging runbook.
 - **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
 - **Without the fact, the agent guesses.** It never answered that it didn't know. It proposed plausible secret names and old region codes. Twice it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs, because the submission has no way to withhold a fix.
 - **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
-- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
-- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, all three succeed, and the cell is 17/17.
+- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 tests right. They can't propose a fix, and a red herring fools them.
+- **Two of the four tests `all` missed failed on a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, those fixes succeed, and `all` passes 6 of 6 runbook tests.
 
-Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
+Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe this model on self-written scenarios, and the case study lists what that limits.
+
+**A second, weaker model.** The same run on Mistral Small 3.2 24B ([M8](docs/TRIAGE_CASE_STUDY.md#a-second-weaker-model-m8)) kept the ranking: runbooks were still the only source that fixed runbook faults, and docs added nothing. But it passed only 2 or 3 of 18 fault tests per arm. It diagnosed most runbook faults correctly and then made up the value instead of copying it from the runbook. It raised a false alarm in 59 of 72 healthy runs, and many of its patches were malformed. How much a source adds depends on whether the model can turn it into a working patch.
 
 ## How it works
 
@@ -112,7 +116,7 @@ uv run pytest tests/triage -q
 This repository started as a retrieval-augmented assistant called SupportGraph that answered questions from Kubernetes documentation, and the triage harness grew out of it. Two measurements ended that design:
 
 - In the [AWS study-assistant experiment](docs/AWS_CASE_STUDY.md), retrieved course slides did not improve answers. The model already knew the material.
-- A check on recent Kubernetes releases showed the model inventing feature gate names it didn't know, while the project's own pinned index was too stale to help and an off-the-shelf docs tool already did the job.
+- A check on recent Kubernetes releases showed the model inventing feature gate names it didn't know, while the project's own pinned index was too stale to help and an off-the-shelf docs tool (Context7) already did the job.
 
 The conclusion was that an own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 

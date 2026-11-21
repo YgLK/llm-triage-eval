@@ -1,0 +1,51 @@
+{
+  "started_at": "2026-11-21T16:55:56+00:00",
+  "git_commit": "bd7daf608501487f7900b242975ad5c2ce85aa7b",
+  "model": "mistralai/mistral-small-3.2-24b-instruct",
+  "provider": "deepinfra/fp8",
+  "quantization": "fp8",
+  "model_seed": null,
+  "base_url": "https://openrouter.ai/api/v1",
+  "temperature": 0,
+  "max_tool_calls": 15,
+  "budget_warning_at": 0,
+  "arms": [
+    "cluster",
+    "cluster+runbooks",
+    "cluster+docs",
+    "all"
+  ],
+  "seeds": [
+    12
+  ],
+  "repeats": 3,
+  "workers": 1,
+  "scenarios": [
+    "scenarios/healthy/recent-rollout",
+    "scenarios/healthy/steady"
+  ],
+  "kubectl_version": "v1.37.2",
+  "cluster_version": "v1.37.0",
+  "node_image": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+  "preloaded_images": [
+    "nginx:1.27-alpine"
+  ],
+  "private_images": [],
+  "provider_endpoints": {
+    "endpoints": [
+      {
+        "tag": "deepinfra/fp8",
+        "provider_name": "DeepInfra",
+        "quantization": "fp8",
+        "context_length": 128000,
+        "max_completion_tokens": 16384,
+        "pricing": {
+          "prompt": "0.000000075",
+          "completion": "0.0000002",
+          "discount": 0
+        },
+        "status": 0
+      }
+    ]
+  }
+}

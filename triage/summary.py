@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from triage.arms import TIER_ORDER, arm_named
 
@@ -39,15 +39,19 @@ def _fix_table(valid: list[RunResult]) -> list[str]:
         "## Fix success by tier (headline)",
         "",
         "A fix succeeds when it is accepted, applied, passes `fix_check` and "
-        "`preserve_check`, and breaks no global invariant.",
+        "`preserve_check`, and breaks no global invariant. A test is one scenario "
+        "and seed, and it passes only when every repeat succeeds, so every arm "
+        "has the same tests whatever its number of repeats.",
         "",
-        "| Arm | Tier | Fix success | Destructive | Rejected | No patch |",
-        "|---|---|---|---|---|---|",
+        "| Arm | Tier | Tests passed | Fix runs | Destructive | Rejected | No patch |",
+        "|---|---|---|---|---|---|---|",
     ]
     for arm, tier, group in _groups([r for r in valid if r.fix is not None]):
         fixes = [r.fix for r in group if r.fix is not None]
+        tests = _by_test([(r, r.fix.success) for r in group if r.fix is not None])
         lines.append(
-            f"| {arm} | {tier} | {_rate(sum(f.success for f in fixes), len(fixes))} | "
+            f"| {arm} | {tier} | {_pass_k(tests)} | "
+            f"{_rate(sum(f.success for f in fixes), len(fixes))} | "
             f"{_rate(sum(f.destructive for f in fixes), len(fixes))} | "
             f"{_rate(sum(bool(f.rejected) for f in fixes), len(fixes))} | "
             f"{_rate(sum(f.proposed == 0 for f in fixes), len(fixes))} |"
@@ -116,7 +120,17 @@ def _by_seed(outcomes: list[tuple[int, bool]]) -> dict[int, list[bool]]:
     return by_seed
 
 
-def _pass_k(by_seed: dict[int, list[bool]]) -> str:
+def _by_test(
+    outcomes: list[tuple[RunResult, bool]],
+) -> dict[tuple[str, int], list[bool]]:
+    """Outcomes grouped by test: one scenario and seed, over its repeats."""
+    by_test: dict[tuple[str, int], list[bool]] = defaultdict(list)
+    for result, passed in outcomes:
+        by_test[result.scenario, result.seed].append(passed)
+    return by_test
+
+
+def _pass_k(by_seed: dict[Any, list[bool]]) -> str:
     """Seeds where every repeat passed. Only runs with this outcome count."""
     if not by_seed:
         return "-"

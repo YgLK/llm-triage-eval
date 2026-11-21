@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -116,7 +117,7 @@ def test_summary_reports_per_tier_and_keeps_invalid_runs_out_of_scores() -> None
     }
     results[2]["unneeded_patches"] = 1
     text = summarize(results)
-    assert "| cluster | plain | 1/2 | 0/2 | 1/2 | 0/2 |" in text
+    assert "| cluster | plain | 0/1 | 1/2 | 0/2 | 1/2 | 0/2 |" in text
     assert "Healthy controls where a patch was proposed anyway: 1/1" in text
     assert "Proposed patches rejected by validation: 1" in text
     assert "| cluster | plain | 1/2 | 1/2 | 0/2 |" in text
@@ -211,6 +212,16 @@ def test_pass_k_ignores_runs_without_that_outcome() -> None:
     assert "| plain/x | cluster | 1/1 | 1/1 | 2/2 | 2/2 |" in text
 
 
+def test_headline_counts_tests_so_arms_with_fewer_repeats_compare() -> None:
+    # Three repeats in one arm and one in the other cover the same two tests.
+    three = [_fix_run(seed, repeat, True) for seed in (1, 2) for repeat in (1, 2, 3)]
+    three[-1]["fix"]["success"] = False
+    one = [{**_fix_run(seed, 1, False), "arm": "cluster+docs"} for seed in (1, 2)]
+    text = summarize(three + one)
+    assert "| cluster | plain | 1/2 | 5/6 |" in text
+    assert "| cluster+docs | plain | 0/2 | 0/2 |" in text
+
+
 def test_object_kind_spelling_does_not_change_the_score() -> None:
     app = FAULT.params["app"]
     for spelling in (f"deployment/{app}", f"deployments/{app}", f"Deploy/{app}"):
@@ -287,6 +298,57 @@ def test_parallel_workers_record_every_run_once(
         (seed, repeat) for seed in (1, 2, 3) for repeat in (1, 2)
     ]
     assert (run_dir / "summary.md").exists()
+
+
+def test_a_run_records_its_prompt_and_hash(monkeypatch: Any, tmp_path: Path) -> None:
+    import triage.harness as harness
+
+    _FakeCluster(monkeypatch, tmp_path)
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")], [1], 1, _config(), arms=ONE_ARM
+    )
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    prompt = (run_dir / "prompt.md").read_text()
+    assert manifest["prompt_sha"] == harness.prompt_sha(harness.prompt_text())
+    assert manifest["prompt_version"] == harness.prompts.PROMPT_VERSION
+    assert harness.prompts.SYSTEM_PROMPT.strip() in prompt
+    assert "submit_diagnosis" in prompt
+
+
+def test_a_run_saves_its_inputs_and_their_hashes(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import triage.harness as harness
+
+    runbooks = tmp_path / "runbooks"
+    runbooks.mkdir()
+    (runbooks / "registry.md").write_text("# Registry\nUse secret a.\n")
+    (runbooks / ".DS_Store").write_text("junk")
+    monkeypatch.setattr(harness, "RUNBOOK_DIR", runbooks)
+    _FakeCluster(monkeypatch, tmp_path / "runs")
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")], [1], 1, _config(), arms=ONE_ARM
+    )
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    copied = run_dir / "inputs" / "runbooks"
+    assert (copied / "registry.md").read_text() == "# Registry\nUse secret a.\n"
+    assert not (copied / ".DS_Store").exists()
+    assert (run_dir / "inputs/scenarios/healthy/steady/scenario.yaml").exists()
+    assert manifest["runbooks_sha"] == harness.tree_sha(copied)
+    assert manifest["scenarios_sha"] == harness.tree_sha(run_dir / "inputs/scenarios")
+
+
+def test_the_input_hash_changes_with_a_file_and_its_name(tmp_path: Path) -> None:
+    from triage.harness import tree_sha
+
+    (tmp_path / "a.md").write_text("x")
+    before = tree_sha(tmp_path)
+    (tmp_path / "a.md").write_text("y")
+    changed = tree_sha(tmp_path)
+    (tmp_path / "a.md").rename(tmp_path / "b.md")
+    assert len({before, changed, tree_sha(tmp_path)}) == 3
 
 
 def test_a_broken_run_is_recorded_as_invalid_and_the_rest_go_on(

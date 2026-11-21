@@ -111,6 +111,21 @@ class Scenario(_Model):
             name for kind, _, name in pairs if canonical_kind(kind) == "deployment"
         )
 
+    @model_validator(mode="before")
+    @classmethod
+    def accept_ignore_rollouts(cls, data: Any) -> Any:
+        """Read the older `ignore_rollouts: [name]` as Deployments in unrelated_faults.
+
+        Saved run inputs from before the rename still load.
+        """
+        if isinstance(data, dict) and "ignore_rollouts" in data:
+            data = dict(data)
+            names = data.pop("ignore_rollouts") or []
+            data.setdefault(
+                "unrelated_faults", [f"deployment/{name}" for name in names]
+            )
+        return data
+
     @model_validator(mode="after")
     def answer_key_is_consistent(self) -> Self:
         if self.expected.status == "fault_found":

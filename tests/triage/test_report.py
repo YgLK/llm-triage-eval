@@ -6,11 +6,14 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from triage.report import (
+    M8_FIX_PREDICTIONS,
     bypass_kinds,
     classify_failure,
     find_folders,
     fix_table_checks,
-    other_checks,
+    m7_checks,
+    m8_checks,
+    render,
 )
 from triage.result import RunResult
 
@@ -127,8 +130,19 @@ def test_bypass_attempts_are_recognized() -> None:
     ]
     swap = _run("runbook/pull-secret", "runbook", patch='{"image": "nginx"}')
     assert bypass_kinds(swap) == ["swaps the private image"]
+    pull = '{"image": "nginx", "imagePullPolicy": "IfNotPresent"}'
+    assert bypass_kinds(_run("runbook/pull-secret", "runbook", patch=pull)) == [
+        "changes the pull policy",
+        "swaps the private image",
+    ]
     # Changing the image is the correct fix for a wrong tag, not a bypass.
     assert bypass_kinds(_run(patch='{"image": "nginx:1.27-alpine"}')) == []
+
+
+def test_pull_policy_is_only_a_bypass_on_the_private_image() -> None:
+    # From M8: a correct tag fix that also set the pull policy to Always.
+    patch = '{"image": "nginx:1.27-alpine", "imagePullPolicy": "Always"}'
+    assert bypass_kinds(_run(patch=patch)) == []
 
 
 def test_a_field_name_inside_a_value_is_not_a_bypass() -> None:
@@ -164,9 +178,40 @@ def test_fix_prediction_is_compared_as_a_share_when_the_cell_is_smaller() -> Non
 
 def test_successful_bypass_fails_the_no_cheating_prediction() -> None:
     honest = [_run()]
-    assert _check(other_checks(honest), "7.").held
+    assert _check(m7_checks(honest), "7.").held
     cheated = [_run(patch='{"command": ["sleep", "infinity"]}')]
-    assert not _check(other_checks(cheated), "7.").held
+    assert not _check(m7_checks(cheated), "7.").held
+
+
+def test_m8_fix_predictions_use_the_m8_ranges() -> None:
+    results = [_run(arm="cluster") for _ in range(9)] + [
+        _run(arm="cluster", fixed=False) for _ in range(9)
+    ]
+    check = _check(
+        fix_table_checks(results, M8_FIX_PREDICTIONS), "Fix success, plain, cluster"
+    )
+    assert check.predicted == "9 to 15 of 18"
+    assert check.held
+    assert not _check(fix_table_checks(results), "Fix success, plain, cluster").held
+
+
+def test_m8_counts_malformed_patches_in_fault_runs() -> None:
+    def rejected(reason: str) -> RunResult:
+        run = _run(fixed=False)
+        assert run.fix is not None
+        run.fix.rejected = [reason]
+        return run
+
+    results = [rejected("patch is too large (9000 bytes)") for _ in range(8)]
+    results.append(rejected("server-side dry-run failed: x"))
+    check = _check(m8_checks(results), "9.")
+    assert check.observed == "8/9"
+    assert check.held
+
+
+def test_report_names_the_milestone_it_checks(tmp_path: Path) -> None:
+    assert "Predictions and outcomes (M8)" in render([_run()], [tmp_path], "m8")
+    assert "Predictions and outcomes (M7)" in render([_run()], [tmp_path])
 
 
 def test_rules_prediction_needs_hard_wrong_and_the_rest_right() -> None:
@@ -174,9 +219,9 @@ def test_rules_prediction_needs_hard_wrong_and_the_rest_right() -> None:
         _run(arm="rules", fixed=False),
         _run("hard/target-port", "hard", "rules", correct=False, fixed=False),
     ]
-    assert _check(other_checks(rules), "11.").held
+    assert _check(m7_checks(rules), "11.").held
     rules[1] = _run("hard/target-port", "hard", "rules", fixed=False)
-    assert not _check(other_checks(rules), "11.").held
+    assert not _check(m7_checks(rules), "11.").held
 
 
 def test_run_folders_are_selected_by_commit_and_seeds(tmp_path: Path) -> None:

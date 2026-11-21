@@ -159,3 +159,12 @@ def test_red_herring_scenario_differs_from_its_plain_twin_only_by_the_exporter()
     names = [doc["metadata"]["name"] for doc in yaml.safe_load_all(hard.manifest)]
     assert "report-exporter" in names
     assert "report-exporter" not in plain.manifest
+
+
+def test_saved_inputs_with_the_old_ignore_rollouts_field_still_load() -> None:
+    # The run inputs in results/ predate the rename to unrelated_faults.
+    old = Path("results/mistral-small-3.2/inputs/scenarios/hard/red-herring")
+    assert "ignore_rollouts" in (old / "scenario.yaml").read_text()
+    scenario = load_scenario(old, 11)
+    assert scenario.unrelated_faults == ("deployment/report-exporter",)
+    assert scenario.ignored_deployments == ("report-exporter",)
