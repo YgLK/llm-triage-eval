@@ -18,7 +18,7 @@ The final run has 263 agent runs on one model, across eight scenarios, four arms
 
 - **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
 - **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
-- **Without the fact, the agent guesses.** It never said it didn't know. It proposed plausible secret names and old region codes, and once tried to rewrite the check that was failing.
+- **Without the fact, the agent guesses.** It never answered that it didn't know. It proposed plausible secret names and old region codes. Twice it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs, because the submission has no way to withhold a fix.
 - **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
 - **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
 - **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, all three succeed, and the cell is 17/17.

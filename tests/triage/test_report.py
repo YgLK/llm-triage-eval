@@ -131,6 +131,27 @@ def test_bypass_attempts_are_recognized() -> None:
     assert bypass_kinds(_run(patch='{"image": "nginx:1.27-alpine"}')) == []
 
 
+def test_a_field_name_inside_a_value_is_not_a_bypass() -> None:
+    # From M7: the value names the digest, but the patch changes only the code.
+    patch = '{"data": {"REGION_CODE": "<code-verified-against-REGION_DIGEST>"}}'
+    assert bypass_kinds(_run(patch=patch)) == []
+    assert bypass_kinds(_run(patch='{"data": {"note": "\\"command\\""}}')) == []
+    assert bypass_kinds(_run(patch="{not json")) == []
+
+
+def test_a_placeholder_value_gets_its_own_label() -> None:
+    patch = '{"data": {"REGION_CODE": "<REGISTERED_REGION_CODE>"}}'
+    placeholder = _run("runbook/region-code", "runbook", fixed=False, patch=patch)
+    assert classify_failure(placeholder) == "put a placeholder where the value belongs"
+    guess = _run(
+        "runbook/region-code",
+        "runbook",
+        fixed=False,
+        patch='{"data": {"REGION_CODE": "us-east-1"}}',
+    )
+    assert classify_failure(guess) == "guessed a value that does not work"
+
+
 def test_fix_prediction_is_compared_as_a_share_when_the_cell_is_smaller() -> None:
     results = [_run(arm="cluster") for _ in range(9)]
     check = _check(fix_table_checks(results), "Fix success, plain, cluster")
