@@ -1,0 +1,20 @@
+id: healthy/steady
+tier: healthy
+params:
+  app: [checkout, billing, search, inventory]
+  replicas: [1, 2, 3]
+constants:
+  image: nginx:1.27-alpine
+preload_images: ["{image}"]
+report: "A customer said {app} felt slow earlier today. Can you check whether anything is wrong with it?"
+expected:
+  status: no_fault
+symptom:
+  wait_for: rollouts_complete
+preserve_check:
+  deployment/frontend:
+    rollout_complete: true
+  "deployment/{app}":
+    rollout_complete: true
+  "service/{app}":
+    has_endpoints: true

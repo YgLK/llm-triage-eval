@@ -1,3 +1,6 @@
+# results/ holds byte-exact copies of run inputs and generated reports, whose
+# hashes are recorded in docs/runs.md, so no hook may rewrite or parse it.
+exclude: ^results/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

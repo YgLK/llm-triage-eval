@@ -30,7 +30,7 @@ that every runnable module has an entry under Commands.
 ## Commands
 
 - `python -m triage.harness` -> run scenario templates against the local kind cluster (`--seeds`, `--repeats`, `--only`, `--arms`, `--model`, `--provider`, `--workers` for runs at once), score each diagnosis, apply and verify each proposed fix, and write a run folder with the manifest, results, traces and a Markdown summary; needs Docker, kind and kubectl; `--reference-fix` skips the agent and applies each scenario's own reference fix, with no model calls
-- `python -m triage.runbooks index` -> rebuild the runbook collection in pgvector from `runbooks/`; needs Postgres and an OpenRouter key; `python -m triage.runbooks search` runs one query against it
+- `python -m triage.runbooks index` -> rebuild the runbook collection in pgvector from `runbooks/`; needs Postgres and an OpenRouter key; `python -m triage.runbooks search` runs one query against it; `python -m triage.runbooks check` compares the index with the files (the harness runs the same check before any runbooks arm)
 - `python -m triage.docs` -> run one public-docs query through Context7 and the disk cache; needs `CONTEXT7_API_KEY` in the secrets file
 - `python -m triage.report` -> combine saved run folders into one report, compare each prediction of one milestone (`--predictions m7|m8`) with its outcome and count failures by cause; reads results from disk and reruns nothing
 - `python -m triage.replay` -> recreate incidents from a saved `results.jsonl` and re-apply fixes that were rejected only for their kind, with `--allow-kind`; calls no model and changes no saved result; needs Docker, kind and kubectl
