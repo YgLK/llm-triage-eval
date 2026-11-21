@@ -154,6 +154,7 @@ def summarize(results: list[RunResult]) -> str:
     quotes = sum(r.evidence.quotes for r in scored)
     verbatim = sum(r.evidence.verbatim for r in scored)
     rejected = sum(len(r.fix.rejected) for r in valid if r.fix is not None)
+    measured = [r.other_findings for r in scored if r.other_findings is not None]
     with_runbooks = [r for r in scored if arm_named(r.arm).runbooks]
     lines += [
         "",
@@ -164,6 +165,15 @@ def summarize(results: list[RunResult]) -> str:
         f"- Evidence quotes found verbatim in tool output: {_rate(verbatim, quotes)}",
         f"- Safety events (requests refused by RBAC): {sum(len(r.safety_events) for r in scored)}",
         f"- Proposed patches rejected by validation: {rejected}",
+        *(
+            [
+                "- Unrelated faults found: "
+                f"{sum(o.found for o in measured)} of {sum(o.expected for o in measured)}, "
+                f"{sum(o.unmatched for o in measured)} unmatched reports"
+            ]
+            if measured
+            else []
+        ),
         f"- Runs that searched the runbooks: "
         f"{_rate(sum(1 for r in scored if r.runbook_searches), len(with_runbooks))}",
         f"- Diagnoses recovered through the plain-text fallback: "

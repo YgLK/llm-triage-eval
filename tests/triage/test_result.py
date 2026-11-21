@@ -93,3 +93,7 @@ def test_arms_are_looked_up_by_saved_name() -> None:
     assert all(arm_named(arm.name) is arm for arm in SELECTABLE_ARMS)
     with pytest.raises(ValueError, match="unknown arm"):
         arm_named("everything")
+
+
+def test_a_record_without_other_findings_loads_as_not_measured() -> None:
+    assert RunResult.model_validate(IDENTITY).other_findings is None

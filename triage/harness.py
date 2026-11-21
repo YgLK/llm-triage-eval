@@ -28,7 +28,12 @@ from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
 from triage.scenario_setup import InvalidScenarioError, prepare, rbac_self_check
-from triage.scoring import evidence_validity, score_diagnosis, usage
+from triage.scoring import (
+    evidence_validity,
+    score_diagnosis,
+    score_other_findings,
+    usage,
+)
 from triage.settings import OPENROUTER_API_KEY, Settings
 from triage.summary import OUTPUT_ROOT, outcome, summarize
 from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
@@ -118,6 +123,7 @@ def _investigate(
     return {
         "diagnosis": run.diagnosis,
         "score": score_diagnosis(run.diagnosis, scenario),
+        "other_findings": score_other_findings(run.diagnosis, scenario),
         "evidence": evidence_validity(run.diagnosis, records),
         "tool_calls": run.tool_calls,
         "budget_exhausted": run.budget_exhausted,

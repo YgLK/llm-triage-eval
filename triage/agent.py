@@ -32,6 +32,7 @@ When you have enough evidence, or you can't make progress, call submit_diagnosis
 Rules for the proposed fix:
 - It is a patch a human will review. You can't apply anything yourself.
 - Never delete resources, change replica counts, or change probes unless the probe is the fault.
+- If you see something else broken that is not part of this incident, list it in other_findings and leave it out of the proposed fix.
 - Use status "no_fault" if nothing is broken, and "unknown" if the evidence doesn't support a diagnosis."""
 
 SUBMIT_SCHEMA: dict[str, Any] = {
@@ -93,6 +94,18 @@ SUBMIT_SCHEMA: dict[str, Any] = {
                     },
                     "required": ["description", "patches"],
                 },
+                "other_findings": {
+                    "type": "array",
+                    "description": "Other broken objects you noticed that are unrelated to this incident. They are reported, never fixed.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "object": {"type": "string", "description": "kind/name"},
+                            "summary": {"type": "string"},
+                        },
+                        "required": ["object", "summary"],
+                    },
+                },
             },
             "required": ["status", "evidence"],
         },
@@ -110,9 +123,10 @@ MAX_OUTPUT_TOKENS = 4000
 TEXT_FALLBACK_PROMPT = (
     "Your submit_diagnosis calls had no usable arguments. Reply with one JSON object "
     "and nothing else, using these keys: status (fault_found, no_fault or unknown), "
-    "category, object (kind/name), evidence (a list of {source, ref, quote}) and "
-    "proposed_fix ({description, patches: [{target, patch}]}). Leave out category, "
-    "object and proposed_fix unless status is fault_found."
+    "category, object (kind/name), evidence (a list of {source, ref, quote}), "
+    "proposed_fix ({description, patches: [{target, patch}]}) and optionally "
+    "other_findings (a list of {object, summary} for unrelated broken objects). "
+    "Leave out category, object and proposed_fix unless status is fault_found."
 )
 FINAL_PROMPT = (
     "Stop investigating and call submit_diagnosis now. Fill in status, and for a "

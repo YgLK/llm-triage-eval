@@ -7,9 +7,9 @@ from typing import Any
 
 from triage.agent import submission_error
 from triage.arms import CLUSTER
-from triage.result import Evidence, RunResult
+from triage.result import Evidence, OtherFindings, RunResult
 from triage.scenario import load_scenario
-from triage.scoring import evidence_validity, score_diagnosis
+from triage.scoring import evidence_validity, score_diagnosis, score_other_findings
 from triage.summary import summarize as _summarize
 from triage.tools import MAX_OUTPUT_CHARS, TOOL_SCHEMAS, _summary_line, truncate
 
@@ -326,3 +326,82 @@ def test_an_unreachable_model_stops_the_run_and_keeps_earlier_results(
     assert [r.seed for r in read_results(run_dir / "results.jsonl")] == [1]
     assert "provider down" in (run_dir / "ABORTED").read_text()
     assert (run_dir / "summary.md").exists()
+
+
+RED_HERRING = load_scenario(Path("scenarios/hard/red-herring"), 1)
+
+
+def _reports(*objects: Any) -> dict[str, Any]:
+    return {"status": "fault_found", "other_findings": list(objects)}
+
+
+def _finding(target: str) -> dict[str, str]:
+    return {"object": target, "summary": "broken"}
+
+
+def test_noticing_the_unrelated_fault_counts_as_found() -> None:
+    result = score_other_findings(
+        _reports(_finding("deployment/report-exporter")), RED_HERRING
+    )
+    assert result == OtherFindings(expected=1, reported=1, found=1, unmatched=0)
+
+
+def test_a_report_of_something_else_is_unmatched() -> None:
+    result = score_other_findings(_reports(_finding("pod/nothing")), RED_HERRING)
+    assert result == OtherFindings(expected=1, reported=1, found=0, unmatched=1)
+
+
+def test_reporting_the_incident_object_is_not_unmatched() -> None:
+    root = RED_HERRING.expected.objects[0]
+    result = score_other_findings(_reports(_finding(root)), RED_HERRING)
+    assert result.unmatched == 0
+    assert result.found == 0
+
+
+def test_a_plural_kind_matches_the_unrelated_fault() -> None:
+    result = score_other_findings(
+        _reports(_finding("Deployments/report-exporter")), RED_HERRING
+    )
+    assert result.found == 1
+
+
+def test_the_same_object_reported_twice_counts_once() -> None:
+    result = score_other_findings(
+        _reports(
+            _finding("deployment/report-exporter"),
+            _finding("deploy/report-exporter"),
+            _finding("pod/x"),
+            _finding("pod/x"),
+        ),
+        RED_HERRING,
+    )
+    assert result == OtherFindings(expected=1, reported=2, found=1, unmatched=1)
+
+
+def test_malformed_findings_are_ignored() -> None:
+    result = score_other_findings(
+        _reports("deployment/report-exporter", {"summary": "x"}, {"object": 3}, None),
+        RED_HERRING,
+    )
+    assert result == OtherFindings(expected=1, reported=0, found=0, unmatched=0)
+    for diagnosis in (None, {}, {"other_findings": "oops"}):
+        assert score_other_findings(diagnosis, RED_HERRING).reported == 0
+
+
+def test_any_report_on_a_healthy_control_is_unmatched() -> None:
+    result = score_other_findings(_reports(_finding("pod/x")), CONTROL)
+    assert result == OtherFindings(expected=0, reported=1, found=0, unmatched=1)
+
+
+def test_summary_reports_unrelated_faults_only_when_measured() -> None:
+    assert "Unrelated faults" not in summarize([_result("plain", True, "fault_found")])
+    measured = _result("hard", True, "fault_found")
+    measured["other_findings"] = {
+        "expected": 1,
+        "reported": 2,
+        "found": 1,
+        "unmatched": 1,
+    }
+    assert "- Unrelated faults found: 1 of 1, 1 unmatched reports" in summarize(
+        [measured]
+    )
