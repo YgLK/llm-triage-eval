@@ -285,6 +285,7 @@ Why a replay is valid here: the fix is saved in the results, the scenario is det
 - **A misspelled field passes validation** and is applied as a change to nothing.
 - **The hard tier isn't hard, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs.
 - **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
+- **Deterministic analyzer as a tool (efficiency, not M7 accuracy).** Exposing a `k8sgpt`- or `kube-state-metrics`-style namespace health sweep as a single tool wouldn't raise M7 accuracy (already at ceiling), but could cut the tool-call budget sharply—especially on healthy controls (67/72 used all 15 calls) and larger real namespaces. Main risk to test: anchoring on loud unrelated alerts (red herrings) instead of correlating with the incident report.
 - **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects, a second model.
 
 Solved since the earlier runs: empty submissions (validation, repair and the plain-text fallback), the Mac sleeping during a run (`caffeinate -i`), and design doc drift.

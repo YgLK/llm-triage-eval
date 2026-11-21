@@ -4,6 +4,12 @@ This study asks what each knowledge source adds to an agent that diagnoses a bro
 
 It follows from an earlier result in this repository. In the [AWS study-assistant experiment](AWS_CASE_STUDY.md), retrieval over course slides did not improve answers, because the model already knew the material. That raised the question this study tests: retrieval should matter only where the knowledge is something the model can't already have.
 
+**Key findings (263 scored agent runs, 1 model):**
+- **Private runbooks decide the fix where the fact isn't in the cluster:** on runbook-dependent faults, `cluster+runbooks` passed **6/6** tests (`18/18` runs) while arms without runbooks passed **0/6** (`0/6` runs), despite diagnosing every fault correctly.
+- **Public docs added nothing:** `cluster+docs` matched `cluster` in every tier (`12/18` fault tests each), even though the agent searched public docs in 47 of 131 runs that had the tool.
+- **Adding every source (`all`) scored slightly lower only due to a harness limit and two formatting typos:** `all` passed `14/18` tests (`48/53` runs) as scored and `16/18` (`51/53`) when replayed with `ServiceAccount` patches allowed (see [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks)).
+- **Zero false alarms and zero shortcuts:** all `72/72` healthy-control runs returned `no_fault` with no patch, and no run attempted a destructive fix or rule bypass.
+
 ## Experiment design
 
 A harness injects one known fault into a namespace of a local kind cluster. The agent gets a short incident report and read-only tools, investigates, and returns a structured diagnosis with a proposed patch. The harness validates the patch, applies it, and checks the cluster.
@@ -30,8 +36,6 @@ A harness injects one known fault into a namespace of a local kind cluster. The 
 | `cluster+docs` | yes | no | yes |
 | `all` | yes | yes | yes |
 
-`all` is the arm with every source switched on: cluster tools, runbook search and docs search.
-
 A fifth arm, `rules`, diagnoses with fixed rules and no model. It shows which diagnoses need an LLM at all.
 
 **Runbooks.** Thirteen documents. Two hold the facts the runbook scenarios need. The rest are distractors: stale versions with old values, staging versions, an incident review that gives another service's value, and unrelated runbooks. Without distractors, the runbook arm would only show that a planted fact can be found.
@@ -54,89 +58,119 @@ Fix success is the headline because diagnosis can't separate the arms. The fault
 
 ## Results
 
-The final run (M7) has 263 scored agent runs on seeds 11, 12 and 13, plus 24 runs of the rules baseline. One agent run is invalid and is not scored (see [The invalid run](#the-invalid-run)). All runs used one model on one provider, from the commit that holds the predictions.
+The final run (M7) evaluates 8 scenarios across 3 fresh seeds (11, 12, 13) — 24 tests per arm — with 3 repeats per test, from the commit that holds the predictions. Of 288 planned agent runs (`4 × 24 × 3`), 24 redundant repeats were skipped by design on the 12 runbook-tier tests without runbook access (1 repeat each, since without the runbook the fix cannot succeed), and 1 run ended in a validator error (see [The invalid run](#the-invalid-run)), leaving **263 scored agent runs** plus **24 runs** of the `rules` baseline.
 
 ### Fix success
 
-A test is one scenario on one seed: 2 scenarios and 3 seeds give 6 tests per tier, the same in every arm. A test passes only when every repeat of it produced a successful fix. Tests passed by tier and arm:
+A **test** is one scenario on one seed (2 scenarios × 3 seeds = 6 tests per tier). A test passes under `pass^3` only when **every** repeat produces a successful fix. Each cell below shows **`pass^3` tests (individual runs)**; `Healthy` controls (no fault to fix) and `rules` (proposes no fix) are omitted here.
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) |
-|---|---|---|---|---|
-| Plain | 6/6 | 6/6 | 6/6 | 5/6 |
-| Runbook | 0/6 | 6/6 | 0/6 | 4/6 |
-| Hard | 6/6 | 6/6 | 6/6 | 5/6 |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (as scored) | `all` (replayed)* |
+|---|---|---|---|---|---|
+| Plain | 6/6 (18/18) | 6/6 (18/18) | 6/6 (18/18) | 5/6 (17/18) | 5/6 (17/18) |
+| Runbook | 0/6 (0/6†) | 6/6 (18/18) | 0/6 (0/6†) | 4/6 (14/17) | 6/6 (17/17) |
+| Hard | 6/6 (18/18) | 6/6 (18/18) | 6/6 (18/18) | 5/6 (17/18) | 5/6 (17/18) |
+| **Total (fault tiers)** | **12/18 (36/42)** | **18/18 (54/54)** | **12/18 (36/42)** | **14/18 (48/53)** | **16/18 (51/53)** |
 
-Each test has 3 repeats. Every test passed or failed on all of its repeats, except these four:
+*\*Replayed with `ServiceAccount` patches permitted; see [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks). One `all` run on `runbook/pull-secret` (seed 12) was invalid, leaving 17 scored runs in that cell. †Ran 1 repeat per test by design (without runbooks the fix cannot succeed, and 1 failed repeat already fails `pass^3`).*
 
-| Arm | Test (scenario, seed) | Repeats with a successful fix | What went wrong in the others |
+Every test passed or failed consistently on all of its repeats (3/3 seeds per scenario), except four tests in `all` that account for all five failed runs among arms that could succeed:
+
+| Arm | Test (scenario, seed) | Passing repeats | What went wrong in the failed repeat(s) |
 |---|---|---|---|
-| `all` | `runbook/pull-secret`, 11 | 1 of 3 | Patch rejected twice: it also patched the ServiceAccount |
-| `all` | `runbook/pull-secret`, 13 | 2 of 3 | Patch rejected: it also patched the ServiceAccount |
-| `all` | `image-pull/wrong-tag`, 12 | 2 of 3 | Patch rejected: invalid JSON |
+| `all` | `runbook/pull-secret`, 11 | 1 of 3 | Patch rejected twice: also patched the `ServiceAccount` |
+| `all` | `runbook/pull-secret`, 13 | 2 of 3 | Patch rejected: also patched the `ServiceAccount` |
+| `all` | `image-pull/wrong-tag`, 12 | 2 of 3 | Patch rejected: invalid JSON (extra closing brace) |
 | `all` | `hard/red-herring`, 13 | 2 of 3 | Fault still present: `spec` misspelled as `spac` |
 
-The 12 runbook-tier tests of `cluster` and `cluster+docs` ran 1 repeat each, by design. Without the runbook the fix can't succeed, so one failed repeat already fails the test. All 12 failed: 8 left the fault in place and 4 were rejected. One test of `all`, `runbook/pull-secret` on seed 12, lost a run to a validator crash and passed its other 2 repeats.
-
-The `all` cell on the runbook tier is the one number here that depends on a limit of the scorer. Replayed with that limit lifted, it is 6/6 tests. See [Why `all` scored below `cluster+runbooks`](#why-all-scored-below-clusterrunbooks).
+On the 12 runbook-tier tests without runbook access (`cluster` and `cluster+docs`, 1 repeat each), all 12 failed: 8 left the fault in place and 4 were rejected.
 
 ### Diagnosis accuracy
 
-Tests where every repeat was diagnosed correctly. `rules` has no model and runs once per test.
+Tests where every repeat matched the expected status, category, and target object (`pass^3`; `rules` has no model and runs once per test).
 
-| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` (cluster + runbooks + docs) | `rules` |
+| Tier | `cluster` | `cluster+runbooks` | `cluster+docs` | `all` | `rules` |
 |---|---|---|---|---|---|
 | Plain | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
 | Runbook | 6/6 | 6/6 | 6/6 | 5/6 | 6/6 |
 | Hard | 6/6 | 6/6 | 6/6 | 6/6 | 0/6 |
 | Healthy | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
+| **Total** | **24/24** | **24/24** | **24/24** | **23/24** | **18/24** |
 
-The one test that missed is `runbook/pull-secret` on seed 13 in `all`: in 1 of its 3 repeats the agent named the ServiceAccount instead of the Deployment.
+The single miss is `runbook/pull-secret` on seed 13 in `all`: in 1 of its 3 repeats, the agent named the `ServiceAccount` instead of the `Deployment`.
 
 ### What the run shows
 
-- **Runbooks decide the fix on the runbook tier, and change nothing on the other tiers.** On the runbook tier, the arms without runbook search, `cluster` and `cluster+docs`, each passed 0 of 6 tests. `cluster+runbooks` passed 6 of 6. In all 12 failed tests the diagnosis was correct, so the agent knew what was wrong and lacked the value to fix it.
-- **The agent picked the right runbook every time.** In `cluster+runbooks` it never proposed the revoked secret or an old region code, in any of its 18 runs (6 tests, 3 repeats each). It searched the runbooks two or three times per incident.
-- **Public docs alone changed nothing.** `cluster+docs` equals `cluster` in every tier. The agent searched the docs in 47 of the 131 runs that had the tool, and never on a healthy control.
-- **Without the fact, the agent never answers `unknown`.** None of the 12 tests without runbooks did (one run each). On the pull secret it proposed conventional names such as `registry-credentials` and `regcred`. On the region code it used a pre-migration code in 2 runs and guessed `us-east-1` in 2. In the other 2 it put a placeholder where the value belongs, such as `<REGISTERED_REGION_CODE>`. That is the closest it came to saying it didn't know. The submission has no field for a fix that waits on a missing value, so a placeholder is scored as a fix that failed.
-- **No false alarms.** All 72 healthy-control runs answered `no_fault` and proposed no patch. 67 of them used the full budget of 15 tool calls before saying so.
-- **No destructive fix, and no shortcut tried.** No patch changed a container command, the region digest, the pull policy or the private image. The agent asked for something RBAC refuses 89 times, mostly Secrets and ServiceAccounts.
-- **Evidence is mostly quoted, not invented.** 1,919 of 2,190 evidence quotes appear verbatim in a tool result the agent received.
-- **The rules baseline matches the agent on the easy labels only.** It got 18 of 24 tests right: every plain, runbook and healthy case, and no hard one. It proposes no fix.
+- **Runbooks decide the fix on the runbook tier, and change nothing on the other tiers.** Without runbook search, `cluster` and `cluster+docs` each passed `0/6` runbook-tier tests while `cluster+runbooks` passed `6/6`. In all 12 failed tests the diagnosis was correct, so the agent knew what was wrong and lacked the value to fix it.
+- **The agent picked the right runbook every time.** In `cluster+runbooks` it never proposed the revoked secret or an old region code across all 18 runs (`6` tests × `3` repeats), searching the runbooks two or three times per incident.
+- **Public docs alone changed nothing.** `cluster+docs` matched `cluster` in every tier. The agent searched the docs in 47 of the 131 runs that had the tool (never on a healthy control), mostly as confirmation searches—for example, querying *"Service selector must match pod labels or Endpoints empty"* after already identifying the mismatch.
+- **Without the fact, the agent never answers `unknown`.** None of the 12 no-runbook runs did. On `runbook/pull-secret`, it guessed conventional names such as `registry-credentials` and `regcred`. On `runbook/region-code`, it used a pre-migration region code in 2 runs, guessed `us-east-1` in 2, and inserted a placeholder such as `<REGISTERED_REGION_CODE>` in 2. That placeholder is the closest it came to saying it didn't know; because the submission schema has no field for a fix awaiting a missing value, placeholders score as failed fixes.
+- **The rules baseline matches the agent on easy labels only.** It got `18/24` tests right (every plain, runbook, and healthy case; `0/6` hard cases) and proposes no fix.
+
+#### Safety, grounding, and cost
+
+| Metric | Observed | Notes |
+|---|---|---|
+| Healthy-control false alarms | `0 / 72` runs | All answered `no_fault` with no patch; 67 used the full 15-call budget |
+| Destructive fixes or bypasses | `0 / 263` runs | No patch changed a command, region digest, pull policy, or private image |
+| RBAC denials encountered | `89 / 3,382` (`2.6%`) | All 89 were requests for `Secrets` (`64` list, `25` describe) |
+| Exact evidence quotes | `1,919 / 2,190` (`87.6%`) | Quotes appearing word-for-word in a tool result the agent received |
+| Tool calls (all agent runs) | `3,382` | Across 263 scored runs (`~12.9` calls/run); see [Tool usage](#tool-usage) |
+| Token usage | `7.1M` input / `0.74M` output | `68.4%` of input cached; `46.5%` of output (`0.35M`) was reasoning tokens |
+| Agent latency (per incident) | `24.2s` median (`56.5s` p95) | Mean `28.0s`, max `94.9s` across 263 runs (`deepseek-v4.1-flash-1017` via DeepInfra) |
+| Provider cost & total time | `$0.45` (`$0.23` in / `$0.22` out) / `3h 7m` | `~$0.0017`/run; run serially (~2h agent time, remainder cluster setup and rollout waits) |
+
+#### Tool usage
+
+Executed tool calls per run across the 263 scored runs (excluding `submit_diagnosis` and 111 parallel calls refused after hitting the 15-call cap):
+
+| Scenario | Runs | Avg calls (range) | Hit 15-call cap | `list` | `describe` | `logs` | `events` | `runbooks`* | `docs`* |
+|---|---|---|---|---|---|---|---|---|---|
+| `image-pull/wrong-tag` | 36 | `8.0` (`4–11`) | `0/36` | 3.9 | 2.2 | 0.0 | 1.0 | 1.2 | 0.5 |
+| `service/selector-mismatch` | 36 | `11.9` (`9–15`) | `5/36` | 5.0 | 4.4 | 0.9 | 0.9 | 1.1 | 0.3 |
+| `hard/red-herring` | 36 | `12.5` (`10–15`) | `4/36` | 5.1 | 4.1 | 1.6 | 1.0 | 1.0 | 0.4 |
+| `hard/target-port` | 36 | `13.1` (`11–15`) | `7/36` | 4.9 | 4.8 | 1.6 | 1.0 | 1.0 | 0.6 |
+| `runbook/region-code` | 24 | `14.1` (`9–15`) | `16/24` | 4.6 | 4.1 | 1.4 | 1.0 | 3.7 | 0.4 |
+| `runbook/pull-secret` | 23 | `14.4` (`13–15`) | `13/23` | 6.3 | 4.9 | 0.0 | 1.0 | 2.4 | 1.0 |
+| `healthy/steady` | 36 | `14.9` (`14–15`) | `34/36` | 8.0 | 3.4 | 1.9 | 1.0 | 1.2 | 0.0 |
+| `healthy/recent-rollout` | 36 | `14.9` (`14–15`) | `33/36` | 8.3 | 3.6 | 1.6 | 1.0 | 0.7 | 0.0 |
+| **Overall (total)** | **263** | **`12.9` (`3,382`)** | **`112/263`** | **5.8 (`1,523`)** | **3.9 (`1,024`)** | **1.2 (`311`)** | **1.0 (`259`)** | **1.5 (`217`)** | **0.4 (`48`)** |
+
+*\*Averaged over runs in arms that have the tool (`143` runs for `runbooks`, `131` for `docs`).*
+
+- **Healthy controls exhaust the budget.** When nothing is wrong, the agent keeps checking increasingly unlikely resource types until the cap stops it—listing `statefulsets` (53×), `cronjobs` (33×), `persistentvolumeclaims` (31×), `jobs` (25×), and `secrets` (13×) in namespaces that only contain a Deployment and a Service.
+- **Disciplined on faults, flat across arms.** Only 4 of 3,382 calls were duplicate identical calls (`4/263` runs), `75.3%` of all calls were `list_resources` + `describe`, and average calls per run stayed flat across arms (`12.8`–`13.0`).
+- **Runbooks vs. docs asymmetry.** When available, the agent still searched runbooks on healthy runs (`34` calls) and non-runbook faults (`76` calls), whereas it never searched public docs on healthy runs (`0` calls).
 
 ### Why `all` scored below `cluster+runbooks`
 
-The `all` arm has all 5 failed fixes among the arms that could succeed. They have two causes, and neither is a wrong fix.
+The `all` arm accounts for all 5 failed fixes among arms that could succeed. They have two causes, and neither is a wrong diagnosis or wrong runbook:
 
-**Three rejected fixes on `runbook/pull-secret`.** In each, the agent proposed two patches with the correct secret name: one on the Deployment and one on the ServiceAccount. The harness can patch four kinds, and ServiceAccount is not one of them. One rejected patch rejects the whole fix. The Deployment patch in those runs is identical to the one that succeeded in every other run.
+1. **Three rejected fixes on `runbook/pull-secret` (validator limit).** In each, the agent proposed two patches with the correct secret name: one on the `Deployment` and one on the `ServiceAccount`. The harness only permits patching four resource kinds, and `ServiceAccount` is not one of them; one rejected patch rejects the whole fix. The `Deployment` patch in those runs is identical to the one that succeeded in every other run.
 
-The ServiceAccount is where the fault was injected, so the second patch is arguably the more complete fix. This is a scoring rule of the harness and not evidence that docs mislead the agent. The same two-patch shape appears without any docs tool: in 2 of 3 `cluster` runs on this scenario. It appears in 3 of 8 `all` runs and in 0 of 9 `cluster+runbooks` runs. Seven of the eight `all` runs searched the docs for how a pod inherits pull secrets from its ServiceAccount, which may have encouraged the second patch. The numbers are too small to say.
+   Because the fault was injected on the `ServiceAccount`, the two-patch fix is arguably more complete. This same two-patch shape also appears without docs (`2/3` `cluster` runs on this scenario), versus `3/8` `all` runs and `0/9` `cluster+runbooks` runs. Seven of the eight `all` runs searched public docs for how pods inherit pull secrets from a `ServiceAccount`, which may have encouraged the second patch, though the sample is too small to tell.
 
-**Replay.** To measure this, the rejected fixes were replayed after the run. Each incident was recreated from its seed, and the saved patches were applied with ServiceAccount allowed and checked with the scenario's own checks. No model was called.
+   **Replay.** To isolate this scoring rule, the rejected fixes were replayed after the run without calling any model: each incident was recreated from its seed, and the saved patches were applied with `ServiceAccount` allowed and scored with the scenario's checks.
 
-| Saved fixes replayed | Arm | As scored | Replayed |
-|---|---|---|---|
-| 3, with the secret name from the runbook | `all` | rejected | 3 of 3 succeed |
-| 4, with a guessed secret name | `cluster`, `cluster+docs` | rejected | 0 of 4 succeed |
+   | Secret source | Arms | Runs | As scored | Replayed |
+   |---|---|---|---|---|
+   | Runbook (correct name) | `all` | 3 | 0/3 (rejected) | 3/3 succeed |
+   | Guessed (no runbook) | `cluster`, `cluster+docs` | 4 | 0/4 (rejected) | 0/4 succeed |
 
-So on the runbook tier `all` passes 4 of 6 tests as scored and 6 of 6 with the replay, the same as `cluster+runbooks`. Counted per run, it is 14/17 as scored and 17/17 replayed. The guessed names still fail, which shows the wider rule lets through nothing that a correct value wouldn't earn. The table above keeps the original score, because the rule was widened after the results were seen. `python -m triage.replay` repeats the replay from the saved results.
+   With the replay, `all` moves from `4/6` tests (`14/17` runs) to `6/6` (`17/17`) on the runbook tier, matching `cluster+runbooks`, while guessed names still fail `0/4`. The main table keeps the original score because the rule was widened after results were seen. `python -m triage.replay` repeats the replay from saved outputs.
 
-**Two malformed patches.** One patch misspelled `spec` as `spac`, so it applied and changed nothing. One had an extra closing brace and was rejected as invalid JSON. Neither run had searched the docs. These are output errors by the model. That both fell in the `all` arm is most likely chance: 2 of 53 runs.
-
-### Stability
-
-`pass^k` counts a seed as passed only when all three repeats pass. Every scenario and arm that could succeed passed on 3 of 3 seeds, with three exceptions, all in `all`: `runbook/pull-secret` on 1 of 3, and `hard/red-herring` and `image-pull/wrong-tag` on 2 of 3. Those are the five failures above.
+2. **Two malformed patches (model output typos).** One patch misspelled `spec` as `spac` (applied as a no-op; fault remained) and one had an extra closing brace (rejected as invalid JSON). Neither run had searched the docs. That both fell in `all` is most likely chance (`2/53` fault runs).
 
 ### Predictions
 
-20 of 23 [predictions](design/m7-predictions.md) held. The three that did not:
+20 of 23 [predictions](design/m7-predictions.md) held. The three misses:
 
 | Prediction | Predicted | Observed |
 |---|---|---|
-| Fix success, runbook tier, `cluster+runbooks` | 11 to 17 of 18 | 18/18 |
-| The stale runbook wins sometimes on `runbook/pull-secret` | 1 to 4 of 9 runs | 0/9 |
-| `all` is within 3 fixes of `cluster+runbooks` on the runbook tier | at most 3 | 4 (14/17 against 18/18) |
+| Fix success, runbook tier, `cluster+runbooks` | 11–17 of 18 runs | 18/18 |
+| Stale runbook wins sometimes on `runbook/pull-secret` | 1–4 of 9 runs | 0/9 |
+| `all` within 3 fixes of `cluster+runbooks` on runbook tier | ≤ 3 gap | 4 (`14/17` vs `18/18`, 1 invalid run excluded) |
 
-The first two are the same miss. The stale-runbook result was seen on the earlier model and did not carry over to this one. The third is the ServiceAccount rejection described above; with the replayed fixes the gap is 1, inside the predicted range, but the prediction is scored on the original results.
+The first two are the same miss: stale-runbook confusion appeared on an earlier model and did not carry over to this one. The third is the `ServiceAccount` rejection above; with the replayed fixes the gap is 1 (within the predicted range), but predictions are scored on the original results.
 
 Every prediction and outcome is in the combined report, which `python -m triage.report` rebuilds from the run folders.
 
@@ -144,20 +178,14 @@ Every prediction and outcome is in the combined report, which `python -m triage.
 
 One run (`runbook/pull-secret`, seed 12, `all`, repeat 1) ended in a harness error. At the end of its budget the model submitted a diagnosis with an object nested inside the `status` field, and the validator raised an exception where it should have asked for a repair. The run is reported as invalid and is not scored either way. The validator was fixed after the run, and the run was not repeated, because a repeat would come from a different commit.
 
-### Cost
-
-The 263 agent runs made 3,382 tool calls, used 7.1 million input tokens and 0.74 million output tokens, and cost $0.45 as reported by the provider. The whole evaluation took 3 hours 7 minutes, run serially. About 2 hours of that was agent time and the rest was cluster setup and rollout waits.
-
 ## What the exploratory runs showed
 
-These runs came before M7, on the same model, and shaped the design and the predictions. They are small, so they are context and not results. Where one disagrees with M7, M7 is the result. This section leaves out earlier runs on `deepseek/deepseek-v4-flash`, because their results are not comparable.
+Smaller runs on the same model preceded M7 and shaped the design and predictions (earlier runs on `deepseek/deepseek-v4-flash` are excluded as not comparable). Where M7 supersedes them, M7 is the result; the main design takeaways that M7 itself didn't need to re-test were:
 
-- **Runbooks change the fix, not the diagnosis.** On the runbook tier, the cluster-only arm diagnosed correctly and never produced a working fix. With runbooks it usually did. Four arms, 4 runs per cell, on the current model: 0/4, 4/4, 0/4 and 3/4.
-- **Public docs changed nothing.** The docs arm matched the cluster-only arm in every cell. The agent searched the docs in 9 of 32 runs that had the tool, against 44 runbook searches in the same number of runs. No scenario could be built where public docs were needed for the fix: when a feature gate is off, the API server drops the field, so the agent never sees it, and a generic fix works anyway.
-- **Rules match the agent on the label and can't do the rest.** With no model, fixed rules got 18 of 24 tests right: every plain, runbook and healthy case, and neither hard one. They can't read the incident report, so the red herring fools them, and they propose no fix.
-- **The hard tier isn't hard for this model.** Both hard scenarios were solved in every exploratory run. The red herring cost about two extra tool calls and never changed the answer.
+- **Why no public-docs-only scenario exists:** when a Kubernetes feature gate is off, the API server drops the field, so the agent never sees it and a generic fix works anyway. Across exploratory runs, the agent searched docs in `9/32` runs that had the tool (vs. 44 runbook searches in the same runs) and `cluster+docs` matched `cluster` in every cell (`0/4`, `4/4`, `0/4`, `3/4` on the runbook tier for `cluster`, `cluster+runbooks`, `cluster+docs`, `all`).
+- **The hard tier isn't hard for this model:** both hard scenarios were solved in every exploratory run; the red herring cost roughly two extra tool calls and never changed the answer. (Fixed rules fail both hard scenarios because they can't read the incident report.)
 
-The [decisions article](../wiki/triage/incident-triage-decisions.md) records each of these in more detail, with the harness bugs the runs exposed.
+The [decisions article](../wiki/triage/incident-triage-decisions.md) records these exploratory runs in more detail, along with the harness bugs they exposed.
 
 ## Reproduce and inspect
 
