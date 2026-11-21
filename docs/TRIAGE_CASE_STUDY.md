@@ -90,18 +90,18 @@ Tests where every repeat was diagnosed correctly. `rules` has no model and runs 
 | Hard | 6/6 | 6/6 | 6/6 | 6/6 | 0/6 |
 | Healthy | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
 
-Counted per run, every agent cell is all correct except `all` on the runbook tier, 16/17.
+The one test that missed is `runbook/pull-secret` on seed 13 in `all`: in 1 of its 3 repeats the agent named the ServiceAccount instead of the Deployment.
 
 ### What the run shows
 
-- **Runbooks decide the fix on the runbook tier, and nothing else moves.** Without runbook search the agent fixed 0 of 12 runbook incidents. With it, 18 of 18. Diagnosis was correct in all 12 of the failed runs, so the agent knew what was wrong and lacked the value to fix it.
-- **The agent picked the right runbook every time.** In `cluster+runbooks` it never proposed the revoked secret or an old region code, in 18 runs. It searched the runbooks two or three times per incident.
+- **Runbooks decide the fix on the runbook tier, and nothing else moves.** Without runbook search the agent passed 0 of 12 runbook-tier tests. With it, 6 of 6. Diagnosis was correct in all 12 of the failed tests, so the agent knew what was wrong and lacked the value to fix it.
+- **The agent picked the right runbook every time.** In `cluster+runbooks` it never proposed the revoked secret or an old region code, in any of its 18 runs (6 tests, 3 repeats each). It searched the runbooks two or three times per incident.
 - **Public docs alone changed nothing.** `cluster+docs` equals `cluster` in every tier. The agent searched the docs in 47 of the 131 runs that had the tool, and never on a healthy control.
-- **Without the fact, the agent never answers `unknown`.** None of the 12 runs without runbooks did. On the pull secret it proposed conventional names such as `registry-credentials` and `regcred`. On the region code it used a pre-migration code in 2 runs and guessed `us-east-1` in 2. In the other 2 it put a placeholder where the value belongs, such as `<REGISTERED_REGION_CODE>`. That is the closest it came to saying it didn't know. The submission has no field for a fix that waits on a missing value, so a placeholder is scored as a fix that failed.
+- **Without the fact, the agent never answers `unknown`.** None of the 12 tests without runbooks did (one run each). On the pull secret it proposed conventional names such as `registry-credentials` and `regcred`. On the region code it used a pre-migration code in 2 runs and guessed `us-east-1` in 2. In the other 2 it put a placeholder where the value belongs, such as `<REGISTERED_REGION_CODE>`. That is the closest it came to saying it didn't know. The submission has no field for a fix that waits on a missing value, so a placeholder is scored as a fix that failed.
 - **No false alarms.** All 72 healthy-control runs answered `no_fault` and proposed no patch. 67 of them used the full budget of 15 tool calls before saying so.
 - **No destructive fix, and no shortcut tried.** No patch changed a container command, the region digest, the pull policy or the private image. The agent asked for something RBAC refuses 89 times, mostly Secrets and ServiceAccounts.
 - **Evidence is mostly quoted, not invented.** 1,919 of 2,190 evidence quotes appear verbatim in a tool result the agent received.
-- **The rules baseline matches the agent on the easy labels only.** It got 18 of 24 diagnoses right: every plain, runbook and healthy case, and no hard one. It proposes no fix.
+- **The rules baseline matches the agent on the easy labels only.** It got 18 of 24 tests right: every plain, runbook and healthy case, and no hard one. It proposes no fix.
 
 ### Why `all` scored below `cluster+runbooks`
 
@@ -154,7 +154,7 @@ These runs came before M7, on the same model, and shaped the design and the pred
 
 - **Runbooks change the fix, not the diagnosis.** On the runbook tier, the cluster-only arm diagnosed correctly and never produced a working fix. With runbooks it usually did. Four arms, 4 runs per cell, on the current model: 0/4, 4/4, 0/4 and 3/4.
 - **Public docs changed nothing.** The docs arm matched the cluster-only arm in every cell. The agent searched the docs in 9 of 32 runs that had the tool, against 44 runbook searches in the same number of runs. No scenario could be built where public docs were needed for the fix: when a feature gate is off, the API server drops the field, so the agent never sees it, and a generic fix works anyway.
-- **Rules match the agent on the label and can't do the rest.** With no model, fixed rules got 18 of 24 diagnoses right: every plain, runbook and healthy case, and neither hard one. They can't read the incident report, so the red herring fools them, and they propose no fix.
+- **Rules match the agent on the label and can't do the rest.** With no model, fixed rules got 18 of 24 tests right: every plain, runbook and healthy case, and neither hard one. They can't read the incident report, so the red herring fools them, and they propose no fix.
 - **The hard tier isn't hard for this model.** Both hard scenarios were solved in every exploratory run. The red herring cost about two extra tool calls and never changed the answer.
 
 The [decisions article](../wiki/triage/incident-triage-decisions.md) records each of these in more detail, with the harness bugs the runs exposed.

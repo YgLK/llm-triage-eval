@@ -20,12 +20,12 @@ The final run has 263 agent runs on one model, across eight scenarios, four arms
 
 Only four tests split across their repeats, all in `all`. The [case study](docs/TRIAGE_CASE_STUDY.md#fix-success) lists them with what went wrong.
 
-- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it fixed all 18, and never followed a stale or staging runbook.
+- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it passed all 6 tests, and never followed a stale or staging runbook.
 - **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
 - **Without the fact, the agent guesses.** It never answered that it didn't know. It proposed plausible secret names and old region codes. Twice it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs, because the submission has no way to withhold a fix.
 - **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
-- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 diagnoses right. They can't propose a fix, and a red herring fools them.
-- **Three of the five failures in `all` are a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, all three succeed, and the cell is 17/17.
+- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 tests right. They can't propose a fix, and a red herring fools them.
+- **Two of the four tests `all` missed failed on a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, those fixes succeed, and `all` passes 6 of 6 runbook tests.
 
 Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe one model on self-written scenarios, and the case study lists what that limits.
 
