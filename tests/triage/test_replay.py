@@ -8,26 +8,28 @@ import pytest
 
 from triage.fix import PatchRejectedError, parse_patch
 from triage.replay import extra_kind_targets, render, select
+from triage.result import RunResult
 
 EXTRA = frozenset({"serviceaccount"})
 
 
-def _result(
-    targets: list[str], reason: str | None, valid: bool = True
-) -> dict[str, Any]:
+def _result(targets: list[str], reason: str | None, valid: bool = True) -> RunResult:
     patches = [{"target": target, "patch": "{}"} for target in targets]
     fix: dict[str, Any] = {"success": reason is None}
     if reason:
         fix["reason"] = reason
-    return {
-        "scenario": "runbook/pull-secret",
-        "seed": 11,
-        "arm": "all",
-        "repeat": 1,
-        "valid": valid,
-        "diagnosis": {"proposed_fix": {"patches": patches}},
-        "fix": fix,
-    }
+    return RunResult.model_validate(
+        {
+            "scenario": "runbook/pull-secret",
+            "tier": "runbook",
+            "seed": 11,
+            "arm": "all",
+            "repeat": 1,
+            "valid": valid,
+            "diagnosis": {"proposed_fix": {"patches": patches}},
+            "fix": fix,
+        }
+    )
 
 
 def test_selects_only_rejected_fixes_that_touch_an_extra_kind() -> None:
@@ -49,7 +51,7 @@ def test_plural_kind_counts_and_allowed_kinds_do_not() -> None:
 
 
 def test_a_run_without_a_diagnosis_is_not_selected() -> None:
-    result = {"valid": True, "diagnosis": None, "fix": {"reason": "patch rejected"}}
+    result = _result([], "patch rejected").model_copy(update={"diagnosis": None})
     assert select([result], EXTRA) == []
 
 

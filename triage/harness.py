@@ -18,24 +18,17 @@ from typing import TYPE_CHECKING, Any
 
 from triage import cluster
 from triage.agent import ModelUnavailableError, endpoint_snapshot, run_agent
-from triage.arms import (
-    ALL_ARM,
-    ALL_ARMS,
-    ARMS,
-    DOCS_ARM,
-    REFERENCE_ARM,
-    RULES_ARM,
-    RUNBOOK_ARM,
-)
+from triage.arms import DEFAULT_ARMS, REFERENCE, SELECTABLE_ARMS, Arm, arm_named
 from triage.docs import DOCS_SCHEMA, default_search
 from triage.fix import verify_fix
+from triage.result import RunResult, read_results, write_results
 from triage.rules import diagnose as diagnose_with_rules
 from triage.runbooks import SEARCH_SCHEMA, RunbookSearch
 from triage.scenario import Scenario, discover, load_scenario
 from triage.scenario_setup import InvalidScenarioError, prepare, rbac_self_check
 from triage.scoring import evidence_validity, score_diagnosis, usage
 from triage.settings import OPENROUTER_API_KEY, Settings
-from triage.summary import OUTPUT_ROOT, outcome, read_results, summarize
+from triage.summary import OUTPUT_ROOT, outcome, summarize
 from triage.tools import TOOL_SCHEMAS, ClusterTools, truncate
 
 if TYPE_CHECKING:
@@ -81,13 +74,13 @@ def _investigate(
     config: ModelConfig,
     records: list[dict[str, Any]],
     trace: Callable[[dict[str, Any]], None],
-    arm: str,
+    arm: Arm,
 ) -> dict[str, Any]:
-    """Run the agent with the arm's tools and score its diagnosis."""
+    """Run the agent with the arm's tools. Returns the RunResult fields it sets."""
     tools = ClusterTools(access)
     tool_schemas = list(TOOL_SCHEMAS)
-    runbooks = RunbookSearch() if arm in {RUNBOOK_ARM, ALL_ARM} else None
-    docs = default_search() if arm in {DOCS_ARM, ALL_ARM} else None
+    runbooks = RunbookSearch() if arm.runbooks else None
+    docs = default_search() if arm.docs else None
     if runbooks is not None:
         tool_schemas.append(SEARCH_SCHEMA)
     if docs is not None:
@@ -143,32 +136,19 @@ def _rules_result(namespace: str, scenario: Scenario) -> dict[str, Any]:
     return {
         "diagnosis": diagnosis,
         "score": score_diagnosis(diagnosis, scenario),
-        "evidence": {"quotes": 0, "verbatim": 0},
-        "tool_calls": 0,
-        "runbook_searches": 0,
-        "docs_searches": 0,
-        "docs_cache_hits": 0,
-        "budget_exhausted": False,
-        "text_fallback": False,
-        "safety_events": [],
         "wall_seconds": round(time.monotonic() - started, 1),
-        "model_calls": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "cost": 0.0,
-        "providers": [],
     }
 
 
 def run_one(
     directory: Path,
     seed: int,
-    arm: str,
+    arm: Arm,
     repeat: int,
     run_dir: Path,
     config: ModelConfig,
     keep_namespace: bool = False,
-) -> dict[str, Any]:
+) -> RunResult:
     """Run one scenario instance for one arm and return its result record.
 
     The `reference` arm skips the agent and applies the scenario's own
@@ -176,7 +156,7 @@ def run_one(
     """
     scenario = load_scenario(directory, seed)
     slug = scenario.id.replace("/", "_")
-    trace_path = run_dir / "traces" / f"{slug}-{seed}-{arm}-r{repeat}.jsonl"
+    trace_path = run_dir / "traces" / f"{slug}-{seed}-{arm.name}-r{repeat}.jsonl"
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
 
@@ -185,16 +165,8 @@ def run_one(
         with trace_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    result: dict[str, Any] = {
-        "scenario": scenario.id,
-        "tier": scenario.tier,
-        "seed": seed,
-        "arm": arm,
-        "repeat": repeat,
-        "valid": True,
-        "expected": scenario.expected.model_dump(),
-        "trace": str(trace_path),
-    }
+    # The fields this run sets. They become a RunResult once, at the end.
+    fields: dict[str, Any] = {}
     namespace = cluster.create_namespace()
     try:
         access = cluster.grant_agent_access(namespace)
@@ -210,7 +182,7 @@ def run_one(
                 "seed": seed,
                 "params": scenario.params,
                 "namespace": namespace,
-                "arm": arm,
+                "arm": arm.name,
                 "repeat": repeat,
                 "model": config.model,
                 "temperature": 0,
@@ -218,30 +190,40 @@ def run_one(
                 "harness": harness_record,
             }
         )
-        if arm == REFERENCE_ARM:
+        if arm.kind == "reference":
             proposed: Any = _reference_fix(scenario)
-        elif arm == RULES_ARM:
-            result.update(_rules_result(namespace, scenario))
-            trace({"type": "diagnosis", "step": 0, "diagnosis": result["diagnosis"]})
+        elif arm.kind == "rules":
+            fields.update(_rules_result(namespace, scenario))
+            trace({"type": "diagnosis", "step": 0, "diagnosis": fields["diagnosis"]})
             proposed = None
         else:
-            result.update(_investigate(scenario, access, config, records, trace, arm))
-            proposed = (result["diagnosis"] or {}).get("proposed_fix")
+            fields.update(_investigate(scenario, access, config, records, trace, arm))
+            proposed = (fields["diagnosis"] or {}).get("proposed_fix")
         if scenario.expected.status == "fault_found":
-            result["fix"] = verify_fix(namespace, proposed, scenario)
+            fields["fix"] = verify_fix(namespace, proposed, scenario)
         else:
             # Nothing is broken, so nothing is applied. A proposed patch is recorded.
             patches = proposed.get("patches") if isinstance(proposed, dict) else None
-            result["unneeded_patches"] = (
+            fields["unneeded_patches"] = (
                 len(patches) if isinstance(patches, list) else 0
             )
     except InvalidScenarioError as exc:
-        result.update({"valid": False, "invalid_reason": str(exc)})
+        fields.update({"valid": False, "invalid_reason": str(exc)})
     finally:
-        result["namespace"] = namespace
         if not keep_namespace:
             cluster.delete_namespace(namespace)
-    trace({"type": "result", **result})
+    result = RunResult(
+        scenario=scenario.id,
+        tier=scenario.tier,
+        seed=seed,
+        arm=arm.name,
+        repeat=repeat,
+        namespace=namespace,
+        expected=scenario.expected.model_dump(),
+        trace=str(trace_path),
+        **fields,
+    )
+    trace({"type": "result", **result.to_json()})
     return result
 
 
@@ -258,7 +240,7 @@ def run(
     repeats: int,
     config: ModelConfig,
     keep_namespaces: bool = False,
-    arms: tuple[str, ...] = ARMS,
+    arms: tuple[Arm, ...] = DEFAULT_ARMS,
 ) -> Path:
     """Run every scenario, seed, arm and repeat serially. Returns the run folder."""
     cluster.ensure_cluster()
@@ -297,7 +279,7 @@ def run(
         "temperature": 0,
         "max_tool_calls": config.max_tool_calls,
         "budget_warning_at": config.budget_warning_at,
-        "arms": list(arms),
+        "arms": [arm.name for arm in arms],
         "seeds": seeds,
         "repeats": repeats,
         "scenarios": [str(directory) for directory in scenario_dirs],
@@ -307,15 +289,17 @@ def run(
         "preloaded_images": images,
         "private_images": [name for _, name in private_images],
     }
-    if set(arms) - {RULES_ARM, REFERENCE_ARM}:
+    if any(arm.uses_model for arm in arms):
         manifest["provider_endpoints"] = endpoint_snapshot(
             config.base_url, config.model, config.provider
         )
     (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
-    results: list[dict[str, Any]] = []
+    results: list[RunResult] = []
     for directory in scenario_dirs:
         for seed in seeds:
+            # The fallback below needs the id and tier even if a run fails.
+            scenario = load_scenario(directory, seed)
             for arm in arms:
                 for repeat in range(1, repeats + 1):
                     try:
@@ -338,28 +322,25 @@ def run(
                         raise
                     except Exception as exc:
                         # One broken run must not lose a long evaluation.
-                        result = {
-                            "scenario": load_scenario(directory, seed).id,
-                            "tier": load_scenario(directory, seed).tier,
-                            "seed": seed,
-                            "arm": arm,
-                            "repeat": repeat,
-                            "valid": False,
-                            "invalid_reason": f"harness error: {type(exc).__name__}: {exc}"[
-                                :300
-                            ],
-                            "namespace": "",
-                        }
+                        reason = f"harness error: {type(exc).__name__}: {exc}"
+                        result = RunResult(
+                            scenario=scenario.id,
+                            tier=scenario.tier,
+                            seed=seed,
+                            arm=arm.name,
+                            repeat=repeat,
+                            valid=False,
+                            invalid_reason=reason[:300],
+                        )
                     results.append(result)
                     print(
-                        f"{result['scenario']} seed={seed} {arm} r{repeat}: "
+                        f"{result.scenario} seed={seed} {arm.name} r{repeat}: "
                         f"{outcome(result)}"
                     )
-                    with (run_dir / "results.jsonl").open("a", encoding="utf-8") as out:
-                        out.write(json.dumps(result, ensure_ascii=False) + "\n")
+                    write_results(run_dir / "results.jsonl", [result], append=True)
     if not keep_namespaces:
         cluster.wait_for_namespaces_gone(
-            [result["namespace"] for result in results if result["namespace"]]
+            [result.namespace for result in results if result.namespace]
         )
     (run_dir / "summary.md").write_text(summarize(results), encoding="utf-8")
     return run_dir
@@ -375,8 +356,11 @@ def main() -> int:
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument(
         "--arms",
-        default=",".join(ARMS),
-        help=f"Comma-separated arms. Available: {', '.join((*ALL_ARMS, RULES_ARM))}.",
+        default=",".join(arm.name for arm in DEFAULT_ARMS),
+        help=(
+            "Comma-separated arms. Available: "
+            f"{', '.join(arm.name for arm in SELECTABLE_ARMS)}."
+        ),
     )
     parser.add_argument("--keep-namespaces", action="store_true")
     parser.add_argument(
@@ -437,14 +421,14 @@ def main() -> int:
         print("no scenarios matched")
         return 2
     seeds = [int(seed) for seed in args.seeds.split(",")]
-    arms = tuple(args.arms.split(","))
-    if unknown := set(arms) - {*ALL_ARMS, RULES_ARM}:
+    names = args.arms.split(",")
+    selectable = {arm.name for arm in SELECTABLE_ARMS}
+    if unknown := set(names) - selectable:
         print(f"unknown arms: {', '.join(sorted(unknown))}")
         return 2
-    if args.reference_fix:
-        arms = (REFERENCE_ARM,)
+    arms = (REFERENCE,) if args.reference_fix else tuple(map(arm_named, names))
     settings = Settings.load()
-    needs_model = bool(set(arms) - {RULES_ARM, REFERENCE_ARM})
+    needs_model = any(arm.uses_model for arm in arms)
     config = ModelConfig(
         model=args.model,
         api_key=(

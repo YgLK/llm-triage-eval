@@ -22,67 +22,59 @@ from pathlib import Path
 from typing import Any
 
 from triage import cluster
-from triage.fix import ALLOWED_KINDS, verify_fix
+from triage.fix import allowed_kind, verify_fix
+from triage.kinds import canonical_kind
+from triage.result import RunResult, read_results
 from triage.scenario import load_scenario
 from triage.scenario_setup import InvalidScenarioError, prepare
-from triage.summary import read_results
 
 SCENARIO_ROOT = Path("scenarios")
 
 
-def _kind(target: Any) -> str:
-    return str(target).partition("/")[0].strip().lower()
-
-
-def extra_kind_targets(
-    result: dict[str, Any], extra_kinds: frozenset[str]
-) -> list[str]:
-    """Targets in a saved fix whose kind only the extra kinds allow."""
-    proposed = (result.get("diagnosis") or {}).get("proposed_fix")
+def extra_kind_targets(result: RunResult, extra_kinds: frozenset[str]) -> list[str]:
+    """Targets in a saved fix that only the extra kinds allow."""
+    proposed = result.proposed_fix
     patches = proposed.get("patches") if isinstance(proposed, dict) else None
     targets: list[str] = []
     for patch in patches if isinstance(patches, list) else []:
         target = patch.get("target") if isinstance(patch, dict) else None
-        kind = _kind(target)
-        if kind in ALLOWED_KINDS:
-            continue
-        if kind in extra_kinds or kind.removesuffix("s") in extra_kinds:
+        kind = str(target).partition("/")[0]
+        if allowed_kind(kind) is None and allowed_kind(kind, extra_kinds):
             targets.append(str(target))
     return targets
 
 
-def select(
-    results: list[dict[str, Any]], extra_kinds: frozenset[str]
-) -> list[dict[str, Any]]:
+def select(results: list[RunResult], extra_kinds: frozenset[str]) -> list[RunResult]:
     """Valid runs whose fix was rejected and touches one of the extra kinds."""
     return [
         result
         for result in results
-        if result.get("valid", True)
-        and (result.get("fix") or {}).get("reason") == "patch rejected"
+        if result.valid
+        and result.fix is not None
+        and result.fix.reason == "patch rejected"
         and extra_kind_targets(result, extra_kinds)
     ]
 
 
-def replay_one(result: dict[str, Any], extra_kinds: frozenset[str]) -> dict[str, Any]:
+def replay_one(result: RunResult, extra_kinds: frozenset[str]) -> dict[str, Any]:
     """Recreate one incident and apply its saved fix. Needs the cluster."""
-    scenario = load_scenario(SCENARIO_ROOT / result["scenario"], result["seed"])
+    scenario = load_scenario(SCENARIO_ROOT / result.scenario, result.seed)
     record: dict[str, Any] = {
-        "scenario": result["scenario"],
-        "seed": result["seed"],
-        "arm": result["arm"],
-        "repeat": result["repeat"],
+        "scenario": result.scenario,
+        "seed": result.seed,
+        "arm": result.arm,
+        "repeat": result.repeat,
         "extra_kinds": sorted(extra_kinds),
         "extra_targets": extra_kind_targets(result, extra_kinds),
-        "original_fix": result["fix"],
+        "original_fix": result.fix.model_dump(mode="json") if result.fix else None,
         "valid": True,
     }
     namespace = cluster.create_namespace()
     try:
         prepare(scenario, namespace)
         record["replayed_fix"] = verify_fix(
-            namespace, result["diagnosis"]["proposed_fix"], scenario, extra_kinds
-        )
+            namespace, result.proposed_fix, scenario, extra_kinds
+        ).model_dump(mode="json")
     except InvalidScenarioError as exc:
         record.update({"valid": False, "invalid_reason": str(exc)})
     finally:
@@ -122,12 +114,12 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
-    extra_kinds = frozenset(kind.lower() for kind in args.allow_kind)
+    extra_kinds = frozenset(canonical_kind(kind) for kind in args.allow_kind)
     results = read_results(args.results)
     chosen = select(results, extra_kinds)
     if args.arms:
         arms = set(args.arms.split(","))
-        chosen = [result for result in chosen if result["arm"] in arms]
+        chosen = [result for result in chosen if result.arm in arms]
     print(f"replaying {len(chosen)} rejected fixes")
 
     cluster.ensure_cluster()

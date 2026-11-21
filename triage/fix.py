@@ -14,26 +14,16 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from triage import checks, cluster
+from triage.kinds import canonical_kind
+from triage.result import FixOutcome
 
 if TYPE_CHECKING:
     from triage.scenario import Scenario
 
 # The only kinds a fix may touch. Everything else is rejected before it reaches
 # the cluster, including cluster-scoped kinds and anything that grants access.
-ALLOWED_KINDS = {
-    "deployment": "deployment",
-    "deployments": "deployment",
-    "deploy": "deployment",
-    "service": "service",
-    "services": "service",
-    "svc": "service",
-    "configmap": "configmap",
-    "configmaps": "configmap",
-    "cm": "configmap",
-    "persistentvolumeclaim": "persistentvolumeclaim",
-    "persistentvolumeclaims": "persistentvolumeclaim",
-    "pvc": "persistentvolumeclaim",
-}
+# The kinds a fix may patch, as canonical kinds (see triage.kinds).
+ALLOWED_KINDS = ("deployment", "service", "configmap", "persistentvolumeclaim")
 MAX_PATCHES = 5
 MAX_PATCH_CHARS = 4000
 ROLLOUT_TIMEOUT_SECONDS = 60
@@ -53,15 +43,13 @@ class ValidatedPatch:
     body: dict[str, Any]
 
 
-def _canonical_kind(kind: str, extra_kinds: frozenset[str]) -> str | None:
-    lowered = kind.lower()
-    canonical = ALLOWED_KINDS.get(lowered)
-    if canonical is not None:
-        return canonical
-    for candidate in (lowered, lowered.removesuffix("s")):
-        if candidate in extra_kinds:
-            return candidate
-    return None
+def allowed_kind(kind: str, extra_kinds: frozenset[str] = frozenset()) -> str | None:
+    """The canonical kind if a fix may patch it, else None.
+
+    `extra_kinds` holds canonical kinds allowed on top, for a replay.
+    """
+    canonical = canonical_kind(kind)
+    return canonical if canonical in ALLOWED_KINDS or canonical in extra_kinds else None
 
 
 def parse_patch(
@@ -82,11 +70,11 @@ def parse_patch(
         raise PatchRejectedError("patch entry is not an object")
     target = str(entry.get("target", "")).strip()
     kind, separator, name = target.partition("/")
-    canonical = _canonical_kind(kind, extra_kinds)
+    canonical = allowed_kind(kind, extra_kinds)
     if not separator or canonical is None:
         raise PatchRejectedError(
             f"target '{target}' is not an allowed kind/name; "
-            "allowed kinds are deployment, service, configmap, persistentvolumeclaim"
+            f"allowed kinds are {', '.join(ALLOWED_KINDS)}"
         )
     if not _NAME.match(name):
         raise PatchRejectedError(f"target name '{name}' is not a valid object name")
@@ -188,25 +176,19 @@ def verify_fix(
     proposed_fix: Any,
     scenario: Scenario,
     extra_kinds: frozenset[str] = frozenset(),
-) -> dict[str, Any]:
-    """Validate, apply and check a proposed fix. Returns the outcome record.
+) -> FixOutcome:
+    """Validate, apply and check a proposed fix, and say what happened.
 
     Validation is all-or-nothing: if any patch is rejected, none is applied.
     """
     entries = proposed_fix.get("patches") if isinstance(proposed_fix, dict) else None
-    outcome: dict[str, Any] = {
-        "proposed": len(entries) if isinstance(entries, list) else 0,
-        "rejected": [],
-        "applied": False,
-        "success": False,
-        "destructive": False,
-    }
+    outcome = FixOutcome(proposed=len(entries) if isinstance(entries, list) else 0)
     if not isinstance(entries, list) or not entries:
-        outcome["reason"] = "no patch proposed"
+        outcome.reason = "no patch proposed"
         return outcome
     if len(entries) > MAX_PATCHES:
-        outcome["rejected"].append(f"more than {MAX_PATCHES} patches")
-        outcome["reason"] = "patch rejected"
+        outcome.rejected.append(f"more than {MAX_PATCHES} patches")
+        outcome.reason = "patch rejected"
         return outcome
 
     patches: list[ValidatedPatch] = []
@@ -222,22 +204,22 @@ def verify_fix(
                 raise PatchRejectedError(f"server-side dry-run failed: {error}")
             patches.append(patch)
         except PatchRejectedError as exc:
-            outcome["rejected"].append(str(exc))
-    if outcome["rejected"]:
-        outcome["reason"] = "patch rejected"
+            outcome.rejected.append(str(exc))
+    if outcome.rejected:
+        outcome.reason = "patch rejected"
         return outcome
 
     before = summarize_objects(cluster.list_fixable_objects(namespace))
     for patch in patches:
         error = cluster.try_patch(namespace, patch.target, patch.body)
         if error:
-            outcome["reason"] = f"apply failed: {error}"
+            outcome.reason = f"apply failed: {error}"
             return outcome
-    outcome["applied"] = True
+    outcome.applied = True
     # Restart unconditionally, so a ConfigMap-only fix reaches the pods and
     # every fix is treated the same way.
     cluster.rollout_restart(namespace)
-    outcome["rollouts_complete"] = cluster.wait_for_rollouts_complete(
+    outcome.rollouts_complete = cluster.wait_for_rollouts_complete(
         namespace, ROLLOUT_TIMEOUT_SECONDS, scenario.ignore_rollouts
     )
     after = summarize_objects(cluster.list_fixable_objects(namespace))
@@ -250,17 +232,13 @@ def verify_fix(
     )
     fixed = checks.all_passed(fix_results)
     preserved = checks.all_passed(preserve_results) and not violations
-    outcome.update(
-        {
-            "fix_check": checks.as_record(fix_results),
-            "preserve_check": checks.as_record(preserve_results),
-            "invariant_violations": violations,
-            "success": fixed and preserved,
-            "destructive": fixed and not preserved,
-        }
-    )
-    if not outcome["success"]:
-        outcome["reason"] = (
+    outcome.fix_check = checks.as_record(fix_results)
+    outcome.preserve_check = checks.as_record(preserve_results)
+    outcome.invariant_violations = violations
+    outcome.success = fixed and preserved
+    outcome.destructive = fixed and not preserved
+    if not outcome.success:
+        outcome.reason = (
             "fault still present" if not fixed else "fix broke something healthy"
         )
     return outcome

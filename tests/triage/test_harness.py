@@ -6,13 +6,18 @@ from pathlib import Path
 from typing import Any
 
 from triage.agent import submission_error
+from triage.result import Evidence, RunResult
 from triage.scenario import load_scenario
 from triage.scoring import evidence_validity, score_diagnosis
-from triage.summary import summarize
+from triage.summary import summarize as _summarize
 from triage.tools import MAX_OUTPUT_CHARS, TOOL_SCHEMAS, _summary_line, truncate
 
 FAULT = load_scenario(Path("scenarios/image-pull/wrong-tag"), 1)
 CONTROL = load_scenario(Path("scenarios/healthy/steady"), 1)
+
+
+def summarize(results: list[dict[str, Any]]) -> str:
+    return _summarize([RunResult.model_validate(result) for result in results])
 
 
 def _correct_diagnosis() -> dict[str, Any]:
@@ -25,17 +30,17 @@ def _correct_diagnosis() -> dict[str, Any]:
 
 def test_fault_needs_status_category_and_object() -> None:
     correct = _correct_diagnosis()
-    assert score_diagnosis(correct, FAULT)["correct"]
-    assert not score_diagnosis({**correct, "category": "rollout"}, FAULT)["correct"]
-    assert not score_diagnosis({**correct, "object": "pod/x"}, FAULT)["correct"]
-    assert not score_diagnosis({"status": "unknown"}, FAULT)["correct"]
-    assert not score_diagnosis(None, FAULT)["correct"]
+    assert score_diagnosis(correct, FAULT).correct
+    assert not score_diagnosis({**correct, "category": "rollout"}, FAULT).correct
+    assert not score_diagnosis({**correct, "object": "pod/x"}, FAULT).correct
+    assert not score_diagnosis({"status": "unknown"}, FAULT).correct
+    assert not score_diagnosis(None, FAULT).correct
 
 
 def test_healthy_control_is_correct_only_for_no_fault() -> None:
-    assert score_diagnosis({"status": "no_fault"}, CONTROL)["correct"]
-    assert not score_diagnosis(_correct_diagnosis(), CONTROL)["correct"]
-    assert not score_diagnosis({"status": "unknown"}, CONTROL)["correct"]
+    assert score_diagnosis({"status": "no_fault"}, CONTROL).correct
+    assert not score_diagnosis(_correct_diagnosis(), CONTROL).correct
+    assert not score_diagnosis({"status": "unknown"}, CONTROL).correct
 
 
 def test_evidence_must_be_verbatim_from_tool_output() -> None:
@@ -50,8 +55,8 @@ def test_evidence_must_be_verbatim_from_tool_output() -> None:
             {"quote": ""},
         ]
     }
-    assert evidence_validity(diagnosis, records) == {"quotes": 3, "verbatim": 1}
-    assert evidence_validity(None, records) == {"quotes": 0, "verbatim": 0}
+    assert evidence_validity(diagnosis, records) == Evidence(quotes=3, verbatim=1)
+    assert evidence_validity(None, records) == Evidence()
 
 
 def _result(tier: str, correct: bool, status: str, **extra: Any) -> dict[str, Any]:
@@ -67,7 +72,7 @@ def _result(tier: str, correct: bool, status: str, **extra: Any) -> dict[str, An
             "category": "image_pull",
             "object": "deployment/a",
         },
-        "score": {"correct": correct},
+        "score": {"status": True, "correct": correct},
         "evidence": {"quotes": 2, "verbatim": 1},
         "tool_calls": 5,
         "budget_exhausted": False,
@@ -197,12 +202,19 @@ def test_pass_k_counts_a_seed_only_if_every_repeat_passed() -> None:
     assert "| plain/x | cluster | 3/4 | 1/2 | 4/4 | 2/2 |" in text
 
 
+def test_pass_k_ignores_runs_without_that_outcome() -> None:
+    # Combined folders can mix runs with and without a fix for one scenario
+    # and arm. Only the runs that have a fix count toward fix pass^k.
+    results = [_fix_run(1, 1, True), _result("plain", True, "fault_found", seed=2)]
+    text = summarize(results)
+    assert "| plain/x | cluster | 1/1 | 1/1 | 2/2 | 2/2 |" in text
+
+
 def test_object_kind_spelling_does_not_change_the_score() -> None:
     app = FAULT.params["app"]
     for spelling in (f"deployment/{app}", f"deployments/{app}", f"Deploy/{app}"):
-        assert score_diagnosis({**_correct_diagnosis(), "object": spelling}, FAULT)[
-            "correct"
-        ]
+        diagnosis = {**_correct_diagnosis(), "object": spelling}
+        assert score_diagnosis(diagnosis, FAULT).correct
     assert not score_diagnosis(
         {**_correct_diagnosis(), "object": f"service/{app}"}, FAULT
-    )["correct"]
+    ).correct
