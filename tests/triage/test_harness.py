@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -297,6 +298,22 @@ def test_parallel_workers_record_every_run_once(
         (seed, repeat) for seed in (1, 2, 3) for repeat in (1, 2)
     ]
     assert (run_dir / "summary.md").exists()
+
+
+def test_a_run_records_its_prompt_and_hash(monkeypatch: Any, tmp_path: Path) -> None:
+    import triage.harness as harness
+
+    _FakeCluster(monkeypatch, tmp_path)
+    monkeypatch.setattr(harness, "run_one", _fake_run_one({}))
+    run_dir = harness.run(
+        [Path("scenarios/healthy/steady")], [1], 1, _config(), arms=ONE_ARM
+    )
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    prompt = (run_dir / "prompt.md").read_text()
+    assert manifest["prompt_sha"] == harness.prompt_sha(harness.prompt_text())
+    assert manifest["prompt_version"] == harness.prompts.PROMPT_VERSION
+    assert harness.prompts.SYSTEM_PROMPT.strip() in prompt
+    assert "submit_diagnosis" in prompt
 
 
 def test_a_broken_run_is_recorded_as_invalid_and_the_rest_go_on(

@@ -19,6 +19,7 @@ that every runnable module has an entry under Commands.
 | Cluster lifecycle (kind, namespaces, RBAC, local registry) | `triage/cluster.py`, `triage/kind-config.yaml` | `tests/triage/test_harness.py` | `uv run pytest tests/triage -q` |
 | Fix verification (patch validation, apply, global invariants) | `triage/fix.py` | `tests/triage/test_fix.py` | `uv run pytest tests/triage/test_fix.py -q` |
 | Agent (hand-written loop, read-only cluster tools) | `triage/agent.py`, `triage/tools.py` | `tests/triage/test_agent.py` | `uv run pytest tests/triage/test_agent.py -q` |
+| Prompts (every prompt the agent sends, `PROMPT_VERSION`; the test pins each version to its hash) | `triage/prompts.py` | `tests/triage/test_prompts.py` | `uv run pytest tests/triage/test_prompts.py -q` |
 | Runbook index (chunking, pgvector collection, `search_runbooks` tool) | `triage/runbooks.py`, `runbooks/` | `tests/triage/test_runbooks.py` | `uv run pytest tests/triage/test_runbooks.py -q` |
 | Public docs search (Context7 backend, disk cache, `search_docs` tool) | `triage/docs.py` | `tests/triage/test_docs.py` | `uv run pytest tests/triage/test_docs.py -q` |
 | Rules baseline (diagnosis without a model) | `triage/rules.py` | `tests/triage/test_rules.py` | `uv run pytest tests/triage/test_rules.py -q` |
