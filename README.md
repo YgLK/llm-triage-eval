@@ -6,6 +6,8 @@ The question it answers: **what does each knowledge source add?** The agent can 
 
 > **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
+**Where to read.** Start with the [case study](docs/TRIAGE_CASE_STUDY.md). The [predictions](docs/design/m7-predictions.md) were committed before the final run. The [decision records](docs/adr/README.md) explain the main design choices, one page each. The [design doc](docs/design/incident-triage.md) and the [decisions log](wiki/triage/incident-triage-decisions.md) are the full reference.
+
 ## Results
 
 The final run has 263 agent runs on one model, across eight scenarios, four arms, three seeds and three repeats. Successful fixes by tier and arm:
