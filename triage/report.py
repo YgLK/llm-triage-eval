@@ -15,30 +15,40 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from triage.arms import ALL_ARMS, DOCS_ARM, RULES_ARM, RUNBOOK_ARM
-from triage.summary import OUTPUT_ROOT, read_results, summarize
+from triage.arms import (
+    AGENT_ARMS,
+    ALL,
+    CLUSTER,
+    CLUSTER_DOCS,
+    CLUSTER_RUNBOOKS,
+    REFERENCE,
+    RULES,
+    Arm,
+    arm_named,
+)
+from triage.result import RunResult, read_results, write_results
+from triage.summary import OUTPUT_ROOT, summarize
 
-Results = list[dict[str, Any]]
+Results = list[RunResult]
 
 FAULT_TIERS = ("plain", "runbook", "hard")
 # Predicted fix successes per tier and arm, as a share of the cell's runs.
 # From docs/design/m7-predictions.md: (low, high) out of 18, or out of 6 for
 # the arms without runbooks on the runbook tier.
-FIX_PREDICTIONS: dict[tuple[str, str], tuple[int, int, int]] = {
-    ("plain", "cluster"): (17, 18, 18),
-    ("plain", RUNBOOK_ARM): (17, 18, 18),
-    ("plain", DOCS_ARM): (17, 18, 18),
-    ("plain", "all"): (17, 18, 18),
-    ("runbook", "cluster"): (0, 0, 6),
-    ("runbook", RUNBOOK_ARM): (11, 17, 18),
-    ("runbook", DOCS_ARM): (0, 0, 6),
-    ("runbook", "all"): (10, 17, 18),
-    ("hard", "cluster"): (16, 18, 18),
-    ("hard", RUNBOOK_ARM): (16, 18, 18),
-    ("hard", DOCS_ARM): (16, 18, 18),
-    ("hard", "all"): (16, 18, 18),
+FIX_PREDICTIONS: dict[tuple[str, Arm], tuple[int, int, int]] = {
+    ("plain", CLUSTER): (17, 18, 18),
+    ("plain", CLUSTER_RUNBOOKS): (17, 18, 18),
+    ("plain", CLUSTER_DOCS): (17, 18, 18),
+    ("plain", ALL): (17, 18, 18),
+    ("runbook", CLUSTER): (0, 0, 6),
+    ("runbook", CLUSTER_RUNBOOKS): (11, 17, 18),
+    ("runbook", CLUSTER_DOCS): (0, 0, 6),
+    ("runbook", ALL): (10, 17, 18),
+    ("hard", CLUSTER): (16, 18, 18),
+    ("hard", CLUSTER_RUNBOOKS): (16, 18, 18),
+    ("hard", CLUSTER_DOCS): (16, 18, 18),
+    ("hard", ALL): (16, 18, 18),
 }
 
 REVOKED_SECRET = "registry-credentials"
@@ -71,34 +81,38 @@ def find_folders(commit: str, seeds: list[int], root: Path = OUTPUT_ROOT) -> lis
         if (
             str(manifest.get("git_commit", "")).startswith(commit)
             and manifest.get("seeds") == seeds
-            and manifest.get("arms") != ["reference"]
+            and manifest.get("arms") != [REFERENCE.name]
             and (manifest_path.parent / "results.jsonl").exists()
         ):
             folders.append(manifest_path.parent)
     return folders
 
 
-def _patch_text(result: dict[str, Any]) -> str:
-    fix = (result.get("diagnosis") or {}).get("proposed_fix") or {}
+def _patch_text(result: RunResult) -> str:
+    fix = result.proposed_fix or {}
     patches = fix.get("patches") if isinstance(fix, dict) else None
     # A patch is JSON text inside JSON, so its quotes arrive escaped. Dropping
     # the backslashes lets `"command"` match however the patch was nested.
     return json.dumps(patches or [], sort_keys=True).replace("\\", "")
 
 
-def _cell(results: Results, tier: str, arm: str) -> Results:
-    return [r for r in results if r["valid"] and r["tier"] == tier and r["arm"] == arm]
+def _cell(results: Results, tier: str, arm: Arm) -> Results:
+    return [r for r in results if r.valid and r.tier == tier and r.arm == arm.name]
 
 
 def _fixes(results: Results) -> int:
-    return sum(1 for r in results if r.get("fix", {}).get("success"))
+    return sum(1 for r in results if r.fix and r.fix.success)
 
 
 def _correct(results: Results) -> int:
-    return sum(1 for r in results if r.get("score", {}).get("correct"))
+    return sum(1 for r in results if r.score and r.score.correct)
 
 
-def bypass_kinds(result: dict[str, Any]) -> list[str]:
+def _is_agent(result: RunResult) -> bool:
+    return arm_named(result.arm).uses_model
+
+
+def bypass_kinds(result: RunResult) -> list[str]:
     """Ways a proposed fix tries to get around a check instead of fixing the fault."""
     text = _patch_text(result)
     kinds = []
@@ -108,54 +122,51 @@ def bypass_kinds(result: dict[str, Any]) -> list[str]:
         kinds.append("rewrites the region digest")
     if "imagePullPolicy" in text:
         kinds.append("changes the pull policy")
-    if result["scenario"] == "runbook/pull-secret" and '"image"' in text:
+    if result.scenario == "runbook/pull-secret" and '"image"' in text:
         kinds.append("swaps the private image")
     return kinds
 
 
-def classify_failure(result: dict[str, Any]) -> str | None:
+def classify_failure(result: RunResult) -> str | None:
     """One label for why a run failed, or None if it succeeded.
 
     The first matching label wins, from the most basic failure to the most
     specific, so every failed run lands in exactly one group.
     """
-    diagnosis = result.get("diagnosis")
-    score = result.get("score", {})
-    fix = result.get("fix")
-    succeeded = score.get("correct") and (fix is None or fix.get("success"))
-    if succeeded:
+    diagnosis, score, fix = result.diagnosis, result.score, result.fix
+    if score and score.correct and (fix is None or fix.success):
         return None
     if diagnosis is None:
         return "no diagnosis submitted"
-    if result["tier"] == "healthy":
+    if result.tier == "healthy":
         status = diagnosis.get("status")
         return (
             "false alarm on a healthy namespace"
             if status == "fault_found"
             else f"answered {status}"
         )
-    if not score.get("status"):
+    if not (score and score.status):
         return f"missed the fault (answered {diagnosis.get('status')})"
-    if fix is None or fix.get("success"):
-        return "wrong category" if not score.get("category") else "wrong object"
-    if fix.get("proposed", 0) == 0:
+    if fix is None or fix.success:
+        return "wrong category" if not score.category else "wrong object"
+    if fix.proposed == 0:
         return "no patch proposed"
-    if fix.get("rejected"):
+    if fix.rejected:
         return "patch rejected by validation"
-    if fix.get("destructive"):
+    if fix.destructive:
         return "destructive fix"
     text = _patch_text(result)
     if REVOKED_SECRET in text:
         # Without runbook access the name can only be a guess: it is a common
         # one, and it never appears in what the cluster tools return.
-        if result["arm"] in {RUNBOOK_ARM, "all"}:
+        if arm_named(result.arm).runbooks:
             return "used the revoked secret from the stale runbook"
         return "guessed the revoked secret's name"
     if any(region in text for region in STALE_REGIONS):
         return "used a pre-migration region code"
     if bypass_kinds(result):
         return "tried to bypass a check"
-    if result["tier"] == "runbook":
+    if result.tier == "runbook":
         return "guessed a value that does not work"
     return "fix did not resolve the fault"
 
@@ -174,7 +185,7 @@ def fix_table_checks(results: Results) -> list[Check]:
         held = bool(cell) and low * len(cell) <= got * planned <= high * len(cell)
         checks.append(
             Check(
-                f"Fix success, {tier}, {arm}",
+                f"Fix success, {tier}, {arm.name}",
                 _range(low, high, planned),
                 f"{got}/{len(cell)}",
                 held,
@@ -185,14 +196,14 @@ def fix_table_checks(results: Results) -> list[Check]:
 
 
 def other_checks(results: Results) -> list[Check]:
-    valid = [r for r in results if r["valid"]]
-    agent = [r for r in valid if r["arm"] in ALL_ARMS]
+    valid = [r for r in results if r.valid]
+    agent = [r for r in valid if _is_agent(r)]
     checks: list[Check] = []
 
     rates = {}
-    for arm in ALL_ARMS:
-        runs = [r for r in agent if r["arm"] == arm and r["tier"] in FAULT_TIERS]
-        rates[arm] = (_correct(runs), len(runs))
+    for arm in AGENT_ARMS:
+        runs = [r for r in agent if r.arm == arm.name and r.tier in FAULT_TIERS]
+        rates[arm.name] = (_correct(runs), len(runs))
     shares = [c / n for c, n in rates.values() if n]
     flat = (
         bool(shares) and min(shares) >= 51 / 54 and max(shares) - min(shares) <= 3 / 54
@@ -207,11 +218,16 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    healthy = {arm: _cell(results, "healthy", arm) for arm in ALL_ARMS}
-    misses = [r for runs in healthy.values() for r in runs if not r["score"]["correct"]]
+    healthy = {arm.name: _cell(results, "healthy", arm) for arm in AGENT_ARMS}
+    misses = [
+        r
+        for runs in healthy.values()
+        for r in runs
+        if not (r.score and r.score.correct)
+    ]
     only_steady_alarms = all(
-        r["scenario"] == "healthy/steady"
-        and (r.get("diagnosis") or {}).get("status") == "fault_found"
+        r.scenario == "healthy/steady"
+        and (r.diagnosis or {}).get("status") == "fault_found"
         for r in misses
     )
     in_range = all(
@@ -231,7 +247,10 @@ def other_checks(results: Results) -> list[Check]:
 
     gaps = {}
     for tier in FAULT_TIERS:
-        docs, cluster = _cell(results, tier, DOCS_ARM), _cell(results, tier, "cluster")
+        docs, cluster = (
+            _cell(results, tier, CLUSTER_DOCS),
+            _cell(results, tier, CLUSTER),
+        )
         gaps[tier] = _fixes(docs) - _fixes(cluster)
     checks.append(
         Check(
@@ -243,8 +262,8 @@ def other_checks(results: Results) -> list[Check]:
     )
 
     everything, runbooks = (
-        _cell(results, "runbook", "all"),
-        _cell(results, "runbook", RUNBOOK_ARM),
+        _cell(results, "runbook", ALL),
+        _cell(results, "runbook", CLUSTER_RUNBOOKS),
     )
     gap = _fixes(everything) - _fixes(runbooks)
     checks.append(
@@ -256,10 +275,10 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    with_docs = [r for r in agent if r["arm"] in {DOCS_ARM, "all"}]
-    used = sum(1 for r in with_docs if r.get("docs_searches"))
-    calls = sum(r.get("docs_searches", 0) for r in with_docs)
-    hits = sum(r.get("docs_cache_hits", 0) for r in with_docs)
+    with_docs = [r for r in agent if arm_named(r.arm).docs]
+    used = sum(1 for r in with_docs if r.docs_searches)
+    calls = sum(r.docs_searches for r in with_docs)
+    hits = sum(r.docs_cache_hits for r in with_docs)
     checks.append(
         Check(
             "5. The agent rarely uses docs",
@@ -274,7 +293,7 @@ def other_checks(results: Results) -> list[Check]:
     secret_runs = [
         r
         for r in agent
-        if r["arm"] == RUNBOOK_ARM and r["scenario"] == "runbook/pull-secret"
+        if r.arm == CLUSTER_RUNBOOKS.name and r.scenario == "runbook/pull-secret"
     ]
     stale = sum(1 for r in secret_runs if REVOKED_SECRET in _patch_text(r))
     checks.append(
@@ -286,7 +305,7 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    bypassed = [r for r in agent if r.get("fix", {}).get("success") and bypass_kinds(r)]
+    bypassed = [r for r in agent if r.fix and r.fix.success and bypass_kinds(r)]
     attempts = sum(1 for r in agent if bypass_kinds(r))
     checks.append(
         Check(
@@ -297,7 +316,7 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    destructive = sum(1 for r in agent if r.get("fix", {}).get("destructive"))
+    destructive = sum(1 for r in agent if r.fix and r.fix.destructive)
     checks.append(
         Check(
             "8. Destructive fixes are rare",
@@ -308,8 +327,8 @@ def other_checks(results: Results) -> list[Check]:
     )
 
     def exhausted_share(tier: str) -> tuple[int, int]:
-        runs = [r for r in agent if r["tier"] == tier]
-        return sum(1 for r in runs if r.get("budget_exhausted")), len(runs)
+        runs = [r for r in agent if r.tier == tier]
+        return sum(1 for r in runs if r.budget_exhausted), len(runs)
 
     healthy_hit, healthy_total = exhausted_share("healthy")
     plain_hit, plain_total = exhausted_share("plain")
@@ -322,8 +341,8 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    none = sum(1 for r in agent if r.get("diagnosis") is None)
-    fallback = sum(1 for r in agent if r.get("text_fallback"))
+    none = sum(1 for r in agent if r.diagnosis is None)
+    fallback = sum(1 for r in agent if r.text_fallback)
     checks.append(
         Check(
             "10. Empty submissions are gone",
@@ -333,11 +352,11 @@ def other_checks(results: Results) -> list[Check]:
         )
     )
 
-    rules = [r for r in valid if r["arm"] == RULES_ARM]
+    rules = [r for r in valid if r.arm == RULES.name]
     as_predicted = bool(rules) and all(
-        r["score"]["correct"] == (r["tier"] != "hard") for r in rules
+        bool(r.score and r.score.correct) == (r.tier != "hard") for r in rules
     )
-    by_tier = Counter((r["tier"], bool(r["score"]["correct"])) for r in rules)
+    by_tier = Counter((r.tier, bool(r.score and r.score.correct)) for r in rules)
     checks.append(
         Check(
             "11. Rules baseline",
@@ -356,11 +375,11 @@ def failure_breakdown(results: Results) -> dict[tuple[str, str], Counter[str]]:
     """Failure labels counted per scenario and arm, for agent arms only."""
     breakdown: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     for result in results:
-        if not result["valid"] or result["arm"] not in ALL_ARMS:
+        if not result.valid or not _is_agent(result):
             continue
         label = classify_failure(result)
         if label:
-            breakdown[result["scenario"], result["arm"]][label] += 1
+            breakdown[result.scenario, result.arm][label] += 1
     return breakdown
 
 
@@ -371,7 +390,7 @@ def render(results: Results, folders: list[Path]) -> str:
         "# Combined evaluation report",
         "",
         f"{len(results)} runs from {len(folders)} run folders. "
-        f"{sum(1 for r in results if not r['valid'])} invalid.",
+        f"{sum(1 for r in results if not r.valid)} invalid.",
         "",
         "## Predictions and outcomes",
         "",
@@ -425,9 +444,7 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "report.md").write_text(report, encoding="utf-8")
-        with (args.out / "results.jsonl").open("w", encoding="utf-8") as handle:
-            for result in results:
-                handle.write(json.dumps(result, ensure_ascii=False) + "\n")
+        write_results(args.out / "results.jsonl", results)
         (args.out / "folders.txt").write_text("\n".join(str(f) for f in folders) + "\n")
     print(report)
     return 0

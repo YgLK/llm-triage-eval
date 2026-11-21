@@ -4,25 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from triage.kinds import canonical_kind
+from triage.result import Evidence, Score
+
 if TYPE_CHECKING:
     from triage.scenario import Scenario
-
-KIND_ALIASES = {
-    "deployments": "deployment",
-    "deploy": "deployment",
-    "services": "service",
-    "svc": "service",
-    "configmaps": "configmap",
-    "cm": "configmap",
-    "pods": "pod",
-    "replicasets": "replicaset",
-    "rs": "replicaset",
-    "statefulsets": "statefulset",
-    "daemonsets": "daemonset",
-    "persistentvolumeclaims": "persistentvolumeclaim",
-    "pvc": "persistentvolumeclaim",
-    "serviceaccounts": "serviceaccount",
-}
 
 
 def normalize_object(target: str) -> str:
@@ -32,30 +18,30 @@ def normalize_object(target: str) -> str:
     abbreviated kind scored a correct diagnosis as wrong.
     """
     kind, separator, name = target.strip().lower().partition("/")
-    return f"{KIND_ALIASES.get(kind, kind)}{separator}{name}"
+    return f"{canonical_kind(kind)}{separator}{name}"
 
 
-def score_diagnosis(
-    diagnosis: dict[str, Any] | None, scenario: Scenario
-) -> dict[str, bool]:
+def score_diagnosis(diagnosis: dict[str, Any] | None, scenario: Scenario) -> Score:
     """Exact match against the answer key. No diagnosis counts as incorrect."""
     expected = scenario.expected
-    status = (diagnosis or {}).get("status")
-    result: dict[str, bool] = {"status": bool(status == expected.status)}
-    if expected.status == "fault_found":
-        accepted = {normalize_object(obj) for obj in expected.objects}
-        result["category"] = bool(
-            (diagnosis or {}).get("category") == expected.category
-        )
-        named = normalize_object(str((diagnosis or {}).get("object", "")))
-        result["object"] = named in accepted
-    result["correct"] = all(result.values())
-    return result
+    answer = diagnosis or {}
+    status = answer.get("status") == expected.status
+    if expected.status != "fault_found":
+        return Score(status=status, correct=status)
+    accepted = {normalize_object(obj) for obj in expected.objects}
+    category = answer.get("category") == expected.category
+    named = normalize_object(str(answer.get("object", ""))) in accepted
+    return Score(
+        status=status,
+        category=category,
+        object=named,
+        correct=status and category and named,
+    )
 
 
 def evidence_validity(
     diagnosis: dict[str, Any] | None, records: list[dict[str, Any]]
-) -> dict[str, int]:
+) -> Evidence:
     """Count evidence quotes that appear verbatim in a tool result the agent saw."""
     seen = "\n".join(
         record["result"] for record in records if record["type"] == "tool_result"
@@ -65,10 +51,10 @@ def evidence_validity(
         for item in (diagnosis or {}).get("evidence") or []
         if isinstance(item, dict)
     ]
-    return {
-        "quotes": len(quotes),
-        "verbatim": sum(1 for quote in quotes if quote and quote in seen),
-    }
+    return Evidence(
+        quotes=len(quotes),
+        verbatim=sum(1 for quote in quotes if quote and quote in seen),
+    )
 
 
 def usage(records: list[dict[str, Any]]) -> dict[str, Any]:

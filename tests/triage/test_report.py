@@ -12,6 +12,7 @@ from triage.report import (
     fix_table_checks,
     other_checks,
 )
+from triage.result import RunResult
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,7 +27,7 @@ def _run(
     fixed: bool | None = True,
     patch: str = '{"spec": {}}',
     **extra: Any,
-) -> dict[str, Any]:
+) -> RunResult:
     result: dict[str, Any] = {
         "scenario": scenario,
         "tier": tier,
@@ -54,7 +55,7 @@ def _run(
             "proposed": 1,
         }
     result.update(extra)
-    return result
+    return RunResult.model_validate(result)
 
 
 def _check(checks: list[Any], prefix: str) -> Any:
@@ -66,17 +67,20 @@ def test_successful_run_has_no_failure_label() -> None:
 
 
 def test_failure_labels_cover_the_main_causes() -> None:
-    assert classify_failure(
-        {**_run(), "diagnosis": None, "score": {"correct": False}}
-    ) == ("no diagnosis submitted")
+    assert (
+        classify_failure(_run(correct=False, diagnosis=None))
+        == "no diagnosis submitted"
+    )
     healthy = _run("healthy/steady", "healthy", correct=False, fixed=None)
     assert classify_failure(healthy) == "false alarm on a healthy namespace"
     assert classify_failure(_run(correct=False)) == "wrong category"
     rejected = _run(fixed=False)
-    rejected["fix"]["rejected"] = ["not an allowed kind"]
+    assert rejected.fix is not None
+    rejected.fix.rejected = ["not an allowed kind"]
     assert classify_failure(rejected) == "patch rejected by validation"
     destructive = _run(fixed=False)
-    destructive["fix"]["destructive"] = True
+    assert destructive.fix is not None
+    destructive.fix.destructive = True
     assert classify_failure(destructive) == "destructive fix"
 
 
@@ -133,8 +137,7 @@ def test_fix_prediction_is_compared_as_a_share_when_the_cell_is_smaller() -> Non
     assert check.held
     assert check.observed == "9/9"
     assert check.note == "9 runs, 18 planned"
-    results[0]["fix"]["success"] = False
-    results[1]["fix"]["success"] = False
+    results[:2] = [_run(arm="cluster", fixed=False) for _ in range(2)]
     assert not _check(fix_table_checks(results), "Fix success, plain, cluster").held
 
 
@@ -151,7 +154,7 @@ def test_rules_prediction_needs_hard_wrong_and_the_rest_right() -> None:
         _run("hard/target-port", "hard", "rules", correct=False, fixed=False),
     ]
     assert _check(other_checks(rules), "11.").held
-    rules[1]["score"]["correct"] = True
+    rules[1] = _run("hard/target-port", "hard", "rules", fixed=False)
     assert not _check(other_checks(rules), "11.").held
 
 

@@ -16,6 +16,8 @@ import yaml
 from kubernetes import client
 from kubernetes.client.exceptions import ApiException
 
+from triage.kinds import plural_kind
+
 if TYPE_CHECKING:
     from triage.cluster import AgentAccess
 
@@ -41,25 +43,6 @@ _KINDS: dict[str, tuple[str, str]] = {
     "jobs": ("batch", "job"),
     "cronjobs": ("batch", "cron_job"),
 }
-_ALIASES = {
-    "pod": "pods",
-    "service": "services",
-    "svc": "services",
-    "event": "events",
-    "configmap": "configmaps",
-    "pvc": "persistentvolumeclaims",
-    "persistentvolumeclaim": "persistentvolumeclaims",
-    "secret": "secrets",
-    "deployment": "deployments",
-    "deploy": "deployments",
-    "replicaset": "replicasets",
-    "rs": "replicasets",
-    "statefulset": "statefulsets",
-    "daemonset": "daemonsets",
-    "job": "jobs",
-    "cronjob": "cronjobs",
-}
-
 TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -164,7 +147,7 @@ class ClusterTools:
         return truncate(output)
 
     def _resolve(self, kind: str) -> tuple[str, Any, str]:
-        plural = _ALIASES.get(kind.lower(), kind.lower())
+        plural = plural_kind(kind)
         if plural not in _KINDS:
             raise ValueError(f"unsupported kind '{kind}'")
         group, suffix = _KINDS[plural]
