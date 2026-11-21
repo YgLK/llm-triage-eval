@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import threading
@@ -19,7 +20,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from triage import cluster
-from triage.agent import ModelUnavailableError, endpoint_snapshot, run_agent
+from triage.agent import (
+    FINAL_PROMPT,
+    SUBMIT_SCHEMA,
+    SYSTEM_PROMPT,
+    TEXT_FALLBACK_PROMPT,
+    ModelUnavailableError,
+    endpoint_snapshot,
+    run_agent,
+)
 from triage.arms import DEFAULT_ARMS, REFERENCE, SELECTABLE_ARMS, Arm, arm_named
 from triage.docs import DOCS_SCHEMA, default_search
 from triage.fix import verify_fix
@@ -236,6 +245,29 @@ def _git_commit() -> str:
     return result.stdout.strip()
 
 
+def prompt_text() -> str:
+    """The fixed text the model is given in any arm: prompts and tool schemas.
+
+    Its hash identifies the prompt version of a run without relying on git
+    history. Per-run text (namespace, incident report) and the short repair
+    messages in the agent loop are not included.
+    """
+    tools = [*TOOL_SCHEMAS, SEARCH_SCHEMA, DOCS_SCHEMA, SUBMIT_SCHEMA]
+    sections = [
+        ("System prompt", SYSTEM_PROMPT),
+        ("Final prompt (budget used up)", FINAL_PROMPT),
+        ("Text fallback prompt", TEXT_FALLBACK_PROMPT),
+        ("Tools", json.dumps(tools, indent=2, sort_keys=True)),
+    ]
+    return "".join(
+        f"## {title}\n\n```\n{body.strip()}\n```\n\n" for title, body in sections
+    )
+
+
+def prompt_sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 @dataclass(frozen=True)
 class _Job:
     directory: Path
@@ -350,6 +382,11 @@ def run(
         "private_images": [name for _, name in private_images],
     }
     if any(arm.uses_model for arm in arms):
+        prompt = prompt_text()
+        manifest["prompt_sha"] = prompt_sha(prompt)
+        (run_dir / "prompt.md").write_text(
+            f"# Prompt `{manifest['prompt_sha']}`\n\n{prompt}", encoding="utf-8"
+        )
         manifest["provider_endpoints"] = endpoint_snapshot(
             config.base_url, config.model, config.provider
         )

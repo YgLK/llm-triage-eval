@@ -313,6 +313,7 @@ Every metric uses the full scenario count as its denominator. Failures, timeouts
 ### Reproducibility
 
 - The model, provider and inference settings are defaults in `triage/harness.py` and recorded in each run's manifest, with the git commit, the node image and the tool versions.
+- **Prompt version.** `prompt_sha` in the manifest is a hash of everything fixed that the model is told: the system prompt, the final and fallback prompts, and every tool schema, including `submit_diagnosis`. The text is in `prompt.md` in the run folder. Two runs are comparable on the prompt when the hashes match. A hash identifies the prompt from the text alone, so it still works if the git history is rewritten or the project moves to another repository. A git commit doesn't. The per-run user message and the short repair messages in the agent loop aren't covered.
 - Context7 responses are cached with the library ID and update date. The cache only replays identical query strings, and the agent's queries vary between runs, so docs arms are not strictly reproducible. The report records the snapshot dates and the cache hit rate.
 - Parameter seeds are recorded in the run manifest, and every arm sees the same seeds.
 - The kind node image is pinned by digest. App images are preloaded and pinned by tag.
