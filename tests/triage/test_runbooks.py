@@ -9,8 +9,11 @@ import pytest
 
 from triage.runbooks import (
     RUNBOOK_DIR,
+    RunbookChunk,
+    StoredIndex,
     chunk_runbook,
     chunks_sha,
+    embedded_text,
     format_hit,
     index_problems,
     load_chunks,
@@ -71,20 +74,44 @@ def test_corpus_holds_distractors_for_the_pull_secret_scenario() -> None:
     assert "registry-credentials" in texts["private-registry-2025.md"]
 
 
+MODEL = "openai/text-embedding-3-small"
+
+
+def _index(
+    chunks: list[RunbookChunk], model: str | None = MODEL, **embedded: str
+) -> StoredIndex:
+    texts = {chunk.chunk_id: embedded_text(chunk) for chunk in chunks}
+    return StoredIndex(chunks=chunks, embedded=texts | embedded, embedding_model=model)
+
+
 def test_index_problems_name_each_difference() -> None:
     files = load_chunks()
-    assert index_problems(files, files) == []
+    assert index_problems(_index(files), files, MODEL) == []
     edited = replace(files[0], text=files[0].text + " edited")
     stale = [edited, *files[2:]]
-    assert index_problems(stale, files) == [
+    assert index_problems(_index(stale), files, MODEL) == [
         f"{files[1].chunk_id} is not indexed",
         f"{files[0].chunk_id} changed since it was indexed",
     ]
-    assert index_problems(files, files[1:]) == [
+    assert index_problems(_index(files), files[1:], MODEL) == [
         f"{files[0].chunk_id} is indexed but no longer in the files"
     ]
     assert chunks_sha(stale) != chunks_sha(files)
     assert chunks_sha(list(reversed(files))) == chunks_sha(files)
+
+
+def test_index_problems_catch_stale_vectors_and_another_model() -> None:
+    files = load_chunks()
+    old_vector = _index(files, **{files[0].chunk_id: "old text"})
+    assert index_problems(old_vector, files, MODEL) == [
+        f"{files[0].chunk_id} was embedded from different text"
+    ]
+    assert index_problems(_index(files, "other/model"), files, MODEL) == [
+        f"the index was built with other/model, but queries use {MODEL}"
+    ]
+    assert index_problems(_index(files, None), files, MODEL) == [
+        "the index does not record its embedding model"
+    ]
 
 
 def test_a_run_with_runbooks_stops_when_the_index_is_stale(monkeypatch) -> None:
@@ -92,7 +119,7 @@ def test_a_run_with_runbooks_stops_when_the_index_is_stale(monkeypatch) -> None:
     from triage.arms import CLUSTER_RUNBOOKS
 
     files = load_chunks()
-    monkeypatch.setattr(harness.runbooks, "indexed_chunks", lambda: files[1:])
+    monkeypatch.setattr(harness.runbooks, "read_index", lambda: _index(files[1:]))
     started = []
     monkeypatch.setattr(harness.cluster, "ensure_cluster", lambda: started.append(1))
     with pytest.raises(harness.StaleRunbookIndexError, match="is not indexed"):

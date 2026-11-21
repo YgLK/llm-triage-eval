@@ -121,7 +121,16 @@ def format_hit(chunk: RunbookChunk) -> str:
     )
 
 
-def _vectorstore() -> PGVector:
+def embedded_text(chunk: RunbookChunk) -> str:
+    """The text a chunk's vector is computed from.
+
+    The title and section are embedded with the text, so a query for a topic
+    can match a chunk that only holds a table.
+    """
+    return f"{chunk.title}\n{chunk.section}\n{chunk.text}"
+
+
+def _vectorstore(collection_metadata: dict[str, Any] | None = None) -> PGVector:
     settings = Settings.load()
     embeddings = OpenAIEmbeddings(
         model=settings.embedding_model,
@@ -134,6 +143,7 @@ def _vectorstore() -> PGVector:
             settings.require("postgres_dsn", POSTGRES_DSN)
         ),
         collection_name=COLLECTION,
+        collection_metadata=collection_metadata,
         use_jsonb=True,
         create_extension=True,
     )
@@ -142,38 +152,58 @@ def _vectorstore() -> PGVector:
 def build_index(directory: Path = RUNBOOK_DIR) -> int:
     """Rebuild the runbook collection from scratch. Returns the chunk count."""
     chunks = load_chunks(directory)
-    store = _vectorstore()
+    # Recorded so a check can tell whether queries use the model the vectors
+    # were built with.
+    store = _vectorstore({"embedding_model": Settings.load().embedding_model})
     store.delete_collection()
     store.create_collection()
     documents = [
-        Document(
-            # The title and section are embedded with the text, so a query for
-            # a topic can match a chunk that only holds a table.
-            page_content=f"{chunk.title}\n{chunk.section}\n{chunk.text}",
-            metadata=chunk.__dict__,
-        )
+        Document(page_content=embedded_text(chunk), metadata=chunk.__dict__)
         for chunk in chunks
     ]
     store.add_documents(documents, ids=[chunk.chunk_id for chunk in chunks])
     return len(chunks)
 
 
-def indexed_chunks() -> list[RunbookChunk]:
-    """The chunks stored in the index. Search results are rendered from these."""
+@dataclass(frozen=True)
+class StoredIndex:
+    """What the runbook collection holds, read straight from Postgres."""
+
+    chunks: list[RunbookChunk]
+    # chunk_id -> the text its vector was computed from.
+    embedded: dict[str, str]
+    # None for an index built before the model was recorded.
+    embedding_model: str | None
+
+
+def read_index() -> StoredIndex:
     settings = Settings.load()
     dsn = normalize_postgres_dsn(settings.require("postgres_dsn", POSTGRES_DSN))
-    query = sqlalchemy.text(
-        "SELECT e.cmetadata FROM langchain_pg_embedding e "
+    rows_query = sqlalchemy.text(
+        "SELECT e.document, e.cmetadata FROM langchain_pg_embedding e "
         "JOIN langchain_pg_collection c ON e.collection_id = c.uuid "
         "WHERE c.name = :name"
+    )
+    collection_query = sqlalchemy.text(
+        "SELECT cmetadata FROM langchain_pg_collection WHERE name = :name"
     )
     engine = sqlalchemy.create_engine(dsn)
     try:
         with engine.connect() as connection:
-            rows = connection.execute(query, {"name": COLLECTION}).scalars().all()
+            rows = connection.execute(rows_query, {"name": COLLECTION}).all()
+            meta = connection.execute(
+                collection_query, {"name": COLLECTION}
+            ).scalar_one_or_none()
     finally:
         engine.dispose()
-    return sorted((RunbookChunk(**row) for row in rows), key=lambda c: c.chunk_id)
+    chunks = sorted(
+        (RunbookChunk(**row.cmetadata) for row in rows), key=lambda c: c.chunk_id
+    )
+    return StoredIndex(
+        chunks=chunks,
+        embedded={row.cmetadata["chunk_id"]: row.document for row in rows},
+        embedding_model=(meta or {}).get("embedding_model"),
+    )
 
 
 def chunks_sha(chunks: list[RunbookChunk]) -> str:
@@ -182,22 +212,32 @@ def chunks_sha(chunks: list[RunbookChunk]) -> str:
     return hashlib.sha256(json.dumps(ordered, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def index_problems(indexed: list[RunbookChunk], files: list[RunbookChunk]) -> list[str]:
-    """Differences between the index and the chunks the files produce now."""
-    stored = {chunk.chunk_id: chunk for chunk in indexed}
+def index_problems(
+    index: StoredIndex, files: list[RunbookChunk], embedding_model: str
+) -> list[str]:
+    """Differences between the index and what the files and settings produce now."""
+    problems = []
+    if index.embedding_model is None:
+        problems.append("the index does not record its embedding model")
+    elif index.embedding_model != embedding_model:
+        problems.append(
+            f"the index was built with {index.embedding_model}, "
+            f"but queries use {embedding_model}"
+        )
+    stored = {chunk.chunk_id: chunk for chunk in index.chunks}
     current = {chunk.chunk_id: chunk for chunk in files}
-    problems = [
+    problems += [
         f"{cid} is not indexed" for cid in sorted(current.keys() - stored.keys())
     ]
     problems += [
         f"{cid} is indexed but no longer in the files"
         for cid in sorted(stored.keys() - current.keys())
     ]
-    problems += [
-        f"{cid} changed since it was indexed"
-        for cid in sorted(current.keys() & stored.keys())
-        if current[cid] != stored[cid]
-    ]
+    for cid in sorted(current.keys() & stored.keys()):
+        if current[cid] != stored[cid]:
+            problems.append(f"{cid} changed since it was indexed")
+        elif index.embedded.get(cid) != embedded_text(current[cid]):
+            problems.append(f"{cid} was embedded from different text")
     return problems
 
 
@@ -225,9 +265,13 @@ def main() -> int:
     if args.command == "index":
         print(f"indexed {build_index()} chunks into '{COLLECTION}'")
     elif args.command == "check":
-        indexed = indexed_chunks()
-        problems = index_problems(indexed, load_chunks())
-        print("\n".join(problems) or f"index matches the files ({chunks_sha(indexed)})")
+        index = read_index()
+        model = Settings.load().embedding_model
+        problems = index_problems(index, load_chunks(), model)
+        print(
+            "\n".join(problems)
+            or f"index matches the files ({chunks_sha(index.chunks)}, {model})"
+        )
         return 1 if problems else 0
     else:
         print(RunbookSearch().search(args.query))

@@ -292,21 +292,23 @@ class StaleRunbookIndexError(RuntimeError):
     """The runbook index doesn't match the runbook files."""
 
 
-def check_runbook_index() -> str:
-    """Stop before any run if the index differs from the runbook files.
+def check_runbook_index() -> tuple[str, str]:
+    """Stop before any run if the index differs from the files or the settings.
 
-    The agent's search results come from the chunks stored in the index, so
-    the saved copy of the files describes a run only if the two match.
-    Returns the hash of the indexed chunks.
+    The agent's search results come from the chunks stored in the index, and
+    which chunks come back depends on the embedding model. The saved copy of
+    the files describes a run only if all of it matches. Returns the hash of
+    the indexed chunks and the embedding model.
     """
-    indexed = runbooks.indexed_chunks()
-    problems = runbooks.index_problems(indexed, runbooks.load_chunks(RUNBOOK_DIR))
+    index = runbooks.read_index()
+    model = Settings.load().embedding_model
+    problems = runbooks.index_problems(index, runbooks.load_chunks(RUNBOOK_DIR), model)
     if problems:
         raise StaleRunbookIndexError(
             "the runbook index is out of date; run `uv run python -m triage.runbooks "
             "index`:\n  " + "\n  ".join(problems)
         )
-    return runbooks.chunks_sha(indexed)
+    return runbooks.chunks_sha(index.chunks), model
 
 
 def save_inputs(run_dir: Path, sources: dict[str, Path]) -> dict[str, str]:
@@ -393,7 +395,7 @@ def run(
     Each run has its own namespace, so `workers` runs can go at once. Results
     are written in the order runs finish.
     """
-    index_sha = check_runbook_index() if any(arm.runbooks for arm in arms) else None
+    index = check_runbook_index() if any(arm.runbooks for arm in arms) else None
     cluster.ensure_cluster()
     kubectl_version, cluster_version = cluster.check_version_skew()
     images = sorted(
@@ -441,8 +443,8 @@ def run(
         "preloaded_images": images,
         "private_images": [name for _, name in private_images],
     }
-    if index_sha:
-        manifest["runbook_index_sha"] = index_sha
+    if index:
+        manifest["runbook_index_sha"], manifest["embedding_model"] = index
     manifest |= save_inputs(
         run_dir, {"scenarios": scenario_root, "runbooks": RUNBOOK_DIR}
     )
