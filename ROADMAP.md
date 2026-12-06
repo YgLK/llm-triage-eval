@@ -49,6 +49,7 @@ Each of these is a new experiment with its own predictions, not a continuation o
 | Running scenarios in parallel | A full run takes hours because runs are serial. Namespaces are already independent. |
 | A k8sgpt baseline | A comparison with an existing tool, beyond the rules baseline. |
 | Multi-fault scenarios and a prompt-injection fault | Closer to real incidents, and a test of the read-only boundary under attack. |
+| Reporting unrelated faults | Implemented, not yet run. The agent can list broken objects outside the incident in `other_findings`, scored apart from the fix. Only `hard/red-herring` has an unrelated fault, so the number rests on one template until more scenarios carry one. |
 | Applying a proposed patch to a healthy namespace | Measures harm when the agent proposes a fix where nothing is wrong. |
 
 ## Earlier plan

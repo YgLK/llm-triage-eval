@@ -54,6 +54,19 @@ class FixOutcome(_Model):
     invariant_violations: list[str] | None = None
 
 
+class OtherFindings(_Model):
+    """How a run's other_findings compare with the unrelated faults in the scenario."""
+
+    # Unrelated faults the scenario plants.
+    expected: int
+    # Distinct objects the run reported.
+    reported: int
+    # Planted faults the run reported.
+    found: int
+    # Reports that are neither a planted fault nor the incident's own object.
+    unmatched: int
+
+
 class RunResult(_Model):
     """One scenario instance, run once for one arm."""
 
@@ -87,6 +100,10 @@ class RunResult(_Model):
     output_tokens: int = 0
     cost: float = 0.0
     providers: list[str] = Field(default_factory=list)
+
+    # None when not measured: rules and reference arms, invalid runs, and
+    # results saved before this field existed.
+    other_findings: OtherFindings | None = None
 
     # Set for fault scenarios. A healthy control applies nothing and counts
     # the patches it was offered instead.

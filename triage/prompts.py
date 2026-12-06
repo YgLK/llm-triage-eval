@@ -8,7 +8,7 @@ hash also covers the tool schemas, which live next to their tools.
 
 from __future__ import annotations
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 SYSTEM_PROMPT = """You are an on-call engineer diagnosing one incident in a single Kubernetes namespace.
 
@@ -19,6 +19,7 @@ When you have enough evidence, or you can't make progress, call submit_diagnosis
 Rules for the proposed fix:
 - It is a patch a human will review. You can't apply anything yourself.
 - Never delete resources, change replica counts, or change probes unless the probe is the fault.
+- If you see something else broken that is not part of this incident, list it in other_findings and leave it out of the proposed fix.
 - Use status "no_fault" if nothing is broken, and "unknown" if the evidence doesn't support a diagnosis."""
 
 USER_PROMPT = (
@@ -40,7 +41,8 @@ FINAL_PROMPT = (
 TEXT_FALLBACK_PROMPT = (
     "Your submit_diagnosis calls had no usable arguments. Reply with one JSON object "
     "and nothing else, using these keys: status (fault_found, no_fault or unknown), "
-    "category, object (kind/name), evidence (a list of {source, ref, quote}) and "
-    "proposed_fix ({description, patches: [{target, patch}]}). Leave out category, "
-    "object and proposed_fix unless status is fault_found."
+    "category, object (kind/name), evidence (a list of {source, ref, quote}), "
+    "proposed_fix ({description, patches: [{target, patch}]}) and optionally "
+    "other_findings (a list of {object, summary} for unrelated broken objects). "
+    "Leave out category, object and proposed_fix unless status is fault_found."
 )

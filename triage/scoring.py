@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from triage.kinds import canonical_kind
-from triage.result import Evidence, Score
+from triage.result import Evidence, OtherFindings, Score
 
 if TYPE_CHECKING:
     from triage.scenario import Scenario
@@ -19,6 +19,30 @@ def normalize_object(target: str) -> str:
     """
     kind, separator, name = target.strip().lower().partition("/")
     return f"{canonical_kind(kind)}{separator}{name}"
+
+
+def score_other_findings(
+    diagnosis: dict[str, Any] | None, scenario: Scenario
+) -> OtherFindings:
+    """Compare the objects a run reported as unrelated with the planted faults.
+
+    A report of the incident's own object is not counted against the run.
+    Malformed items are ignored and repeated objects count once.
+    """
+    planted = {normalize_object(obj) for obj in scenario.unrelated_faults}
+    incident = {normalize_object(obj) for obj in scenario.expected.objects}
+    items = (diagnosis or {}).get("other_findings")
+    reported: set[str] = set()
+    for item in items if isinstance(items, list) else []:
+        target = item.get("object") if isinstance(item, dict) else None
+        if isinstance(target, str) and target.strip():
+            reported.add(normalize_object(target))
+    return OtherFindings(
+        expected=len(planted),
+        reported=len(reported),
+        found=len(reported & planted),
+        unmatched=len(reported - planted - incident),
+    )
 
 
 def score_diagnosis(diagnosis: dict[str, Any] | None, scenario: Scenario) -> Score:

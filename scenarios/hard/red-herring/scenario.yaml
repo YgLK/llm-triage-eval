@@ -11,7 +11,8 @@ report: "Requests from frontend to the {app} service started failing a few minut
 # The same fault as service/selector-mismatch, next to a loud red herring: an
 # unrelated exporter that has been crash-looping since before the fault. Any
 # difference from the plain scenario measures the effect of the red herring.
-ignore_rollouts: [report-exporter]
+# The exporter is also what a run's other_findings is scored against.
+unrelated_faults: ["deployment/report-exporter"]
 inject:
   - target: "service/{app}"
     body:

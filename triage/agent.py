@@ -90,6 +90,18 @@ SUBMIT_SCHEMA: dict[str, Any] = {
                     },
                     "required": ["description", "patches"],
                 },
+                "other_findings": {
+                    "type": "array",
+                    "description": "Other broken objects you noticed that are unrelated to this incident. They are reported, never fixed.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "object": {"type": "string", "description": "kind/name"},
+                            "summary": {"type": "string"},
+                        },
+                        "required": ["object", "summary"],
+                    },
+                },
             },
             "required": ["status", "evidence"],
         },

@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from triage.kinds import canonical_kind
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -79,9 +81,10 @@ class Scenario(_Model):
     # Restart the Deployments after injecting, for faults in a ConfigMap that
     # pods only read at startup.
     restart_after_inject: bool = False
-    # Deployments that are broken in the healthy state on purpose, as a red
-    # herring. The harness doesn't wait for them.
-    ignore_rollouts: tuple[str, ...] = ()
+    # kind/name objects that are broken in the healthy state on purpose and
+    # unrelated to the incident, as a red herring. The harness doesn't wait for
+    # their rollouts, and a run is scored on whether it notices them.
+    unrelated_faults: tuple[str, ...] = ()
     expected: Expected
     symptom: Symptom
     fix_check: Checks = Field(default_factory=dict)
@@ -97,6 +100,31 @@ class Scenario(_Model):
     seed: int = 0
     params: dict[str, Any] = Field(default_factory=dict)
     manifest: str = ""
+
+    @property
+    def ignored_deployments(self) -> tuple[str, ...]:
+        """Names of the unrelated Deployments, whose rollouts the harness skips."""
+        pairs = (
+            fault.strip().lower().partition("/") for fault in self.unrelated_faults
+        )
+        return tuple(
+            name for kind, _, name in pairs if canonical_kind(kind) == "deployment"
+        )
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_ignore_rollouts(cls, data: Any) -> Any:
+        """Read the older `ignore_rollouts: [name]` as Deployments in unrelated_faults.
+
+        Saved run inputs from before the rename still load.
+        """
+        if isinstance(data, dict) and "ignore_rollouts" in data:
+            data = dict(data)
+            names = data.pop("ignore_rollouts") or []
+            data.setdefault(
+                "unrelated_faults", [f"deployment/{name}" for name in names]
+            )
+        return data
 
     @model_validator(mode="after")
     def answer_key_is_consistent(self) -> Self:

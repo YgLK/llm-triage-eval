@@ -11,6 +11,8 @@ from triage.harness import prompt_sha, prompt_text
 # v1: the DeepSeek V4.1 Flash and Mistral Small 3.2 runs.
 PROMPT_HASHES = {
     "v1": "3c64924c027c",
+    # v2: asks for unrelated broken objects in other_findings.
+    "v2": "62c040bf89ab",
 }
 
 

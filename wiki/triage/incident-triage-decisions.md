@@ -208,6 +208,8 @@ Both arms, 3 seeds, 3 repeats, on V4.1 Flash 1017:
 
 The hard tier is still not hard for this model: both hard scenarios are solved in every run.
 
+**Decision, 2026-11-21: report unrelated faults, don't fix them.** Scoring only asked whether the agent stayed on the incident. An on-call engineer would also mention the crash-looping exporter as a separate problem, and the submission had no place for that. The agent now gets an optional `other_findings` list of `{object, summary}`, outside the proposed fix. Scenarios declare their deliberately broken, unrelated objects in `unrelated_faults`, which replaces `ignore_rollouts`, so one list drives both the setup and the answer key. Each run records how many unrelated faults were expected, reported and found, and how many reports named something else (`unmatched`). Diagnosis and fix scoring are unchanged. A finding is never applied, so reporting the exporter can't break a correct fix the way an extra ServiceAccount patch did. M7 and M8 predate the field. Their records load with it unset and count as not measured. The prompt and schema changed, so a run that uses it is a new experiment with its own predictions.
+
 ## Public docs arm
 
 `search_docs` queries Context7 for the Kubernetes website through a disk cache, with a swappable backend. It adds two arms, `cluster+docs` and `all`.
