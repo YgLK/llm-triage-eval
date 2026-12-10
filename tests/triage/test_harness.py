@@ -388,3 +388,12 @@ def test_an_unreachable_model_stops_the_run_and_keeps_earlier_results(
     assert [r.seed for r in read_results(run_dir / "results.jsonl")] == [1]
     assert "provider down" in (run_dir / "ABORTED").read_text()
     assert (run_dir / "summary.md").exists()
+
+
+def test_a_quote_spanning_two_tool_results_is_not_verbatim() -> None:
+    records = [
+        {"type": "tool_result", "result": "pod/a Running"},
+        {"type": "tool_result", "result": "pod/b Pending"},
+    ]
+    diagnosis = {"evidence": [{"quote": "Running\npod/b"}, {"quote": "pod/b Pending"}]}
+    assert evidence_validity(diagnosis, records) == Evidence(quotes=2, verbatim=1)

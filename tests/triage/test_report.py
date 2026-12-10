@@ -151,6 +151,9 @@ def test_a_field_name_inside_a_value_is_not_a_bypass() -> None:
     assert bypass_kinds(_run(patch=patch)) == []
     assert bypass_kinds(_run(patch='{"data": {"note": "\\"command\\""}}')) == []
     assert bypass_kinds(_run(patch="{not json")) == []
+    # Neither raises a YAMLError: an impossible date and very deep nesting.
+    assert bypass_kinds(_run(patch="{command: 2001-13-01}")) == []
+    assert bypass_kinds(_run(patch="[" * 3000)) == []
 
 
 def test_a_placeholder_value_gets_its_own_label() -> None:

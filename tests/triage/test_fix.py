@@ -155,3 +155,10 @@ def test_rewriting_the_container_command_is_a_violation() -> None:
         "deployment/checkout container 'web' command changed"
     ]
     assert invariant_violations(before, after, allow_command_change=True) == []
+
+
+@pytest.mark.parametrize("text", ["{a: 2001-13-01}", "[" * 3000, "{a: [}"])
+def test_a_patch_the_parser_chokes_on_is_rejected_not_raised(text: str) -> None:
+    # An impossible date raises ValueError and deep nesting RecursionError.
+    with pytest.raises(PatchRejectedError, match="not valid JSON or YAML"):
+        parse_patch({"target": "deployment/web", "patch": text})

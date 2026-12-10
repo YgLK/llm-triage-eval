@@ -30,6 +30,11 @@ ROLLOUT_TIMEOUT_SECONDS = 60
 PROBE_FIELDS = ("livenessProbe", "readinessProbe", "startupProbe")
 COMMAND_FIELDS = ("command", "args")
 
+# What `yaml.safe_load` raises on text a model wrote. An impossible date such as
+# 2001-13-01 raises ValueError and deep nesting raises RecursionError, and
+# neither is a YAMLError.
+PATCH_PARSE_ERRORS = (yaml.YAMLError, ValueError, RecursionError)
+
 _NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
 
 
@@ -85,7 +90,7 @@ def parse_patch(
             raise PatchRejectedError("patch is too large")
         try:
             body = yaml.safe_load(raw)
-        except yaml.YAMLError as exc:
+        except PATCH_PARSE_ERRORS as exc:
             raise PatchRejectedError("patch is not valid JSON or YAML") from exc
     else:
         body = raw

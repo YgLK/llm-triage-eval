@@ -43,9 +43,9 @@ def evidence_validity(
     diagnosis: dict[str, Any] | None, records: list[dict[str, Any]]
 ) -> Evidence:
     """Count evidence quotes that appear verbatim in a tool result the agent saw."""
-    seen = "\n".join(
-        record["result"] for record in records if record["type"] == "tool_result"
-    )
+    # Checked one result at a time: joined text would also match a quote that
+    # starts in one result and ends in the next.
+    seen = [record["result"] for record in records if record["type"] == "tool_result"]
     quotes = [
         str(item.get("quote", ""))
         for item in (diagnosis or {}).get("evidence") or []
@@ -53,7 +53,9 @@ def evidence_validity(
     ]
     return Evidence(
         quotes=len(quotes),
-        verbatim=sum(1 for quote in quotes if quote and quote in seen),
+        verbatim=sum(
+            1 for quote in quotes if quote and any(quote in result for result in seen)
+        ),
     )
 
 

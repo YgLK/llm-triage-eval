@@ -147,7 +147,8 @@ class ClusterTools:
         return truncate(output)
 
     def _resolve(self, kind: str) -> tuple[str, Any, str]:
-        plural = plural_kind(kind)
+        # The model chooses the value, so it may not be a string.
+        plural = plural_kind(str(kind))
         if plural not in _KINDS:
             raise ValueError(f"unsupported kind '{kind}'")
         group, suffix = _KINDS[plural]

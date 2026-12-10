@@ -498,3 +498,44 @@ def test_rate_limit_headers_are_traced(monkeypatch: pytest.MonkeyPatch) -> None:
         )
     headers = {k.lower(): v for k, v in records[-1]["headers"].items()}
     assert headers == {"retry-after": "1", "x-ratelimit-remaining": "0"}
+
+
+@pytest.mark.parametrize("evidence", [5, True, "a quote", {"quote": "x"}])
+def test_evidence_that_is_not_a_list_is_an_invalid_submission(evidence: Any) -> None:
+    # Scoring iterates the evidence. Accepting these raised there, and the run
+    # was dropped as invalid instead of scored.
+    assert submission_error({"status": "no_fault", "evidence": evidence})
+    assert submission_error({"status": "no_fault", "evidence": None}) is None
+
+
+@pytest.mark.parametrize("arguments", ["[]", '"pods"', "5", "null"])
+def test_tool_arguments_that_are_not_an_object_never_reach_the_tool(
+    arguments: str,
+) -> None:
+    reached: list[Any] = []
+    call = {"id": "c1", "function": {"name": "get_events", "arguments": arguments}}
+    model = FakeModel([[call], [_call("submit_diagnosis", VALID)]])
+    run = run_agent(
+        report="something is wrong",
+        namespace="sc-test",
+        tool_schemas=[],
+        call_tool=lambda _name, received: reached.append(received) or "ok",
+        model="fake",
+        api_key="unused",
+        base_url="http://model.test",
+        trace=lambda _record: None,
+        transport=httpx.MockTransport(model),
+    )
+    assert reached == []
+    assert run.tool_calls == 0
+    assert run.diagnosis == VALID
+
+
+@pytest.mark.parametrize(
+    "value", ["nan", "Wed, 21 Oct 2026 07:28:00", "Wed, 21 Oct 2026 07:28:00 -0000"]
+)
+def test_retry_after_never_returns_a_wait_that_sleep_rejects(value: str) -> None:
+    from triage.agent import MAX_RETRY_AFTER_SECONDS, _retry_after
+
+    wait = _retry_after(httpx.Response(429, headers={"Retry-After": value}))
+    assert wait is None or 0 <= wait <= MAX_RETRY_AFTER_SECONDS

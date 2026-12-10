@@ -32,6 +32,7 @@ from triage.arms import (
     Arm,
     arm_named,
 )
+from triage.fix import PATCH_PARSE_ERRORS
 from triage.result import RunResult, read_results, write_results
 from triage.summary import OUTPUT_ROOT, summarize
 
@@ -174,7 +175,7 @@ def _changes(result: RunResult) -> _Changes:
         if isinstance(body, str):
             try:
                 body = yaml.safe_load(body)
-            except yaml.YAMLError:
+            except PATCH_PARSE_ERRORS:
                 continue
         walk(body)
     return _Changes(frozenset(keys), frozenset(env), tuple(values))

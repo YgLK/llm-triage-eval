@@ -36,8 +36,10 @@ _SPELLINGS: dict[str, str] = {
 def canonical_kind(kind: str) -> str:
     """The lowercase singular kind: `Deployments` and `deploy` give `deployment`.
 
-    A kind not in the table loses one trailing "s", so a plural of a kind
-    added only for a replay still matches its singular.
+    A kind not in the table loses one trailing "s", so a regular plural of a
+    kind added only for a replay still matches its singular. That is wrong for
+    a kind that ends in "s" or has an irregular plural, such as `ingress` or
+    `networkpolicies`. Give such a kind a row in the table first.
     """
     lowered = kind.strip().lower()
     return _SPELLINGS.get(lowered, lowered.removesuffix("s"))

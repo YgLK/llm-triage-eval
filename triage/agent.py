@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -136,7 +137,12 @@ def _retry_after(response: httpx.Response | None) -> float | None:
             moment = parsedate_to_datetime(value)
         except (TypeError, ValueError):
             return None
+        if moment.tzinfo is None:
+            # A date with no zone, or with -0000, is UTC.
+            moment = moment.replace(tzinfo=UTC)
         seconds = (moment - datetime.now(UTC)).total_seconds()
+    if math.isnan(seconds):
+        return None
     return min(max(seconds, 0.0), MAX_RETRY_AFTER_SECONDS)
 
 
@@ -168,6 +174,10 @@ def submission_error(arguments: Any) -> str | None:
         "unknown",
     }:
         return "status is required and must be fault_found, no_fault or unknown"
+    # Scoring iterates the evidence, so anything but a list would raise there
+    # and the run would be dropped as invalid instead of scored.
+    if not isinstance(arguments.get("evidence") or [], list):
+        return "evidence must be a list of objects with source, ref and quote"
     if status == "fault_found":
         category = arguments.get("category")
         if not isinstance(category, str) or category not in CATEGORIES:
@@ -453,7 +463,7 @@ def _handle_call(
     name = call["function"]["name"]
     try:
         arguments = json.loads(call["function"]["arguments"] or "{}")
-    except json.JSONDecodeError:
+    except (TypeError, json.JSONDecodeError):
         arguments = None
     if name == "submit_diagnosis":
         problem = submission_error(arguments)
@@ -468,6 +478,9 @@ def _handle_call(
         return arguments, f"error: {problem}. Call submit_diagnosis again."
     if arguments is None:
         return arguments, "error: arguments were not valid JSON"
+    if not isinstance(arguments, dict):
+        # Valid JSON, but a list or a string. Tools take named arguments.
+        return arguments, "error: arguments must be a JSON object"
     if state.tool_calls_used >= max_tool_calls:
         return arguments, "error: tool budget used up, call submit_diagnosis"
     state.tool_calls_used += 1
