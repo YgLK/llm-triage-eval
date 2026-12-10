@@ -21,9 +21,9 @@ Version 1 is finished: the case study's results come from M7, and each predictio
 
 M7 is the last full run for version 1. What it shows is handled in one of three ways:
 
-- **A scoring or report problem:** rescore from the saved results. Nothing is rerun.
-- **A bug in one scenario or one arm:** rerun those cells and merge them.
-- **A weakness in the agent:** report it. Fixing the agent and re-evaluating on the same scenarios would be tuning against the test set.
+- Scoring or report problem: rescore from the saved results. Nothing is rerun.
+- Bug in one scenario or one arm: rerun those cells and merge them.
+- Weakness in the agent: report it. Fixing the agent and re-evaluating on the same scenarios would be tuning against the test set.
 
 ## Known gaps in version 1
 
@@ -37,7 +37,7 @@ These are stated in the case study and are not planned for version 1.
 
 ## Version 2 candidates
 
-Each of these is a new experiment with its own predictions, not a continuation of version 1.
+Each of these is a new experiment with its own predictions, separate from version 1.
 
 | Idea | Why |
 |---|---|

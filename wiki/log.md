@@ -81,3 +81,6 @@
 ## [2026-11-21] ingest | Second model run (M8), pass^k headline, and V4 Flash retirement
 - Updated: Incident Triage: Problems, Trade-offs and Decisions
 - Updated: Knowledge Base Index
+
+## [2026-12-10] ingest | Invariant audit after M8
+- Updated: Incident Triage: Problems, Trade-offs and Decisions

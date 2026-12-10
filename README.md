@@ -2,7 +2,7 @@
 
 An evaluation harness for a Kubernetes incident triage agent. It injects a known fault into a local cluster, lets an agent investigate with read-only tools, applies the fix the agent proposes, and checks whether the cluster recovered.
 
-The question it answers: **what does each knowledge source add?** The agent can use the live cluster, a team's private runbooks, and current public documentation. Each source can be switched off, so the evaluation measures what it contributes to the fix.
+It measures what each knowledge source adds: the live cluster, a team's private runbooks, and current public documentation. Each source can be switched off, so the evaluation measures what it contributes to the fix.
 
 > **Status:** version 1 is complete. The [case study](docs/TRIAGE_CASE_STUDY.md) has the method, the results and the limits.
 
@@ -20,12 +20,12 @@ The final run has 263 agent runs on one model, across eight scenarios, four arms
 
 Only four tests split across their repeats, all in `all`. The [case study](docs/TRIAGE_CASE_STUDY.md#fix-success) lists them with what went wrong.
 
-- **Private runbooks decide the fix.** When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it passed all 6 tests, and never followed a stale or staging runbook.
-- **Public docs added nothing.** The agent with documentation search scored the same as the agent without it in every tier.
-- **Without the fact, the agent guesses.** It never answered that it didn't know. It proposed plausible secret names and old region codes. Twice it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs, because the submission has no way to withhold a fix.
-- **No false alarms and no destructive fixes.** All 72 healthy-control runs answered that nothing was wrong.
-- **The diagnosis label doesn't need an LLM.** Fixed rules with no model got 18 of 24 tests right. They can't propose a fix, and a red herring fools them.
-- **Two of the four tests `all` missed failed on a harness rule.** The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, those fixes succeed, and `all` passes 6 of 6 runbook tests.
+- Private runbooks decide the fix. When the fix needs a fact only the team knows, the agent with cluster tools alone diagnosed every fault correctly and fixed none. With runbooks it passed all 6 tests, and never followed a stale or staging runbook.
+- Public docs added nothing. The agent with documentation search scored the same as the agent without it in every tier.
+- Without the fact, the agent guesses. It never answered that it didn't know. It proposed plausible secret names and old region codes. Twice it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs, because the submission has no way to withhold a fix.
+- No false alarms and no destructive fixes. All 72 healthy-control runs answered that nothing was wrong.
+- The diagnosis label doesn't need an LLM. Fixed rules with no model got 18 of 24 tests right. They can't propose a fix, and a red herring fools them.
+- Two of the four tests `all` missed failed on a harness rule. The agent also patched the ServiceAccount, which the harness can't apply, so a correct fix was scored as rejected. Replayed with that kind allowed, those fixes succeed, and `all` passes 6 of 6 runbook tests.
 
 Predictions were committed before the run, and 20 of 23 held. The run cost $0.45. The results describe this model on self-written scenarios, and the case study lists what that limits.
 
@@ -56,9 +56,9 @@ For each run, the harness:
 
 Three design choices carry most of the weight:
 
-- **Fix success is the headline metric, not diagnosis accuracy.** The fault category is mostly readable from pod status, so diagnosis can't tell the arms apart.
-- **The agent can't change the cluster.** Kubernetes RBAC limits it to reading one namespace. The harness applies fixes, and validates every patch first.
-- **The runbook collection has distractors.** Stale, staging and other-service runbooks sit next to the right ones, so finding the answer is not the same as choosing it.
+- Fix success is the headline metric, not diagnosis accuracy. The fault category is mostly readable from pod status, so diagnosis can't tell the arms apart.
+- The agent can't change the cluster. Kubernetes RBAC limits it to reading one namespace. The harness applies fixes, and validates every patch first.
+- The runbook collection has distractors. Stale, staging and other-service runbooks sit next to the right ones, so finding the answer is not the same as choosing it.
 
 ## What's in the repository
 
@@ -126,7 +126,7 @@ The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LE
 
 ## Limits
 
-Two models, one provider. Two scenario templates per tier. Runbooks and scenarios written by the same author. Synthetic single-fault incidents in a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.
+The results come from two models on one provider, with two scenario templates per tier. The same author wrote the runbooks and scenarios, and every scenario injects a single synthetic fault into a small namespace. The [case study](docs/TRIAGE_CASE_STUDY.md#limits) covers each of these.
 
 ## Data and attribution
 

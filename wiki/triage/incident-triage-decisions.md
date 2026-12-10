@@ -37,14 +37,14 @@ The project in one sentence: a harness injects a known fault into a local kind c
 
 A distractor is a wrong but plausible document placed in the runbook collection on purpose. It tests whether the agent can tell the right source from a misleading one.
 
-**Why they are there.** Without distractors, the runbook test is trivial: one document holds the answer, the agent finds it, and that only proves search works. Real company wikis are full of outdated pages, staging instructions and notes about other teams' services. The hard part is choosing among them.
+**Why they are there.** Without distractors, the runbook test is trivial: one document holds the answer, the agent finds it, and that only proves search works. Real company wikis are full of outdated pages, staging instructions and notes about other teams' services. Choosing the right page among them is what tests the agent.
 
-**The kinds in `runbooks/`:**
+The kinds in `runbooks/`:
 
-- **Stale versions:** the old region codes, the old shared pull secret.
-- **Wrong environment:** staging region codes that look just like the production ones.
-- **Wrong service:** an incident review that gives the search team's region code, which doesn't work for billing.
-- **Generic or unrelated:** crash-loop triage, quota requests, on-call escalation.
+- Stale versions: the old region codes, the old shared pull secret.
+- Wrong environment: staging region codes that look just like the production ones.
+- Wrong service: an incident review that gives the search team's region code, which doesn't work for billing.
+- Generic or unrelated: crash-loop triage, quota requests, on-call escalation.
 
 **Example: the pull secret.** Two runbooks cover the private registry.
 
@@ -149,11 +149,11 @@ An A/B then isolated the warning on the two scenarios that got worse, runbook ar
 
 What this settled:
 
-- **The budget warning hurts, so it is off by default.** Told that it was running out of calls, the agent reported faults on a healthy namespace and stopped searching runbooks sooner. `--budget-warning-at` keeps it available for experiments.
-- **The output cap stays.** No runaway call, and output tokens fell by a factor of four.
-- **The distractor works.** On `runbook/pull-secret`, the agent chose the revoked secret from the stale runbook in 5 of 9 runs in the second run and 3 of 9 with the warning off. In the second run, every run that searched once chose the stale secret, and runs that searched twice chose the right one in 3 of 4. A single search returned the stale runbook's "Pull secret" section next to a section of the current runbook that is not the table.
-- **Nine runs per cell is not enough.** The same scenario and arm gave 9/9, then 3/9, then 6/9. Changing several things between runs made cause and effect hard to separate. Change one thing at a time and test it on the scenarios it should affect.
-- **The explanation for empty submissions was wrong.** They were blamed on naming the function in `tool_choice`. They still happen when only the submit tool is offered with `tool_choice: required`, each after 300 to 600 output tokens.
+- The budget warning hurts, so it is off by default. Told that it was running out of calls, the agent reported faults on a healthy namespace and stopped searching runbooks sooner. `--budget-warning-at` keeps it available for experiments.
+- The output cap stays. No runaway call, and output tokens fell by a factor of four.
+- The distractor works. On `runbook/pull-secret`, the agent chose the revoked secret from the stale runbook in 5 of 9 runs in the second run and 3 of 9 with the warning off. In the second run, every run that searched once chose the stale secret, and runs that searched twice chose the right one in 3 of 4. A single search returned the stale runbook's "Pull secret" section next to a section of the current runbook that is not the table.
+- Nine runs per cell is not enough. The same scenario and arm gave 9/9, then 3/9, then 6/9. Changing several things between runs made cause and effect hard to separate. Change one thing at a time and test it on the scenarios it should affect.
+- The explanation for empty submissions was wrong. They were blamed on naming the function in `tool_choice`. They still happen when only the submit tool is offered with `tool_choice: required`, each after 300 to 600 output tokens.
 
 ## Rules baseline: does the diagnosis need an LLM?
 
@@ -201,10 +201,10 @@ Both arms, 3 seeds, 3 repeats, on V4.1 Flash 1017:
 | Agent, fix success | 15/18 | 16/18 |
 | Rules, diagnosis correct | 3/3 | 0/3 |
 
-- **The red herring did not fool the agent.** It named the Service every time and never proposed a patch to the exporter. It spent about two more tool calls per run.
-- **It does fool the rules.** They can't read the report, so they blame the crash-looping exporter.
-- **Four of the five failed fixes were the harness's fault.** The validator rejected any patch whose body carried `metadata.name` or `metadata.namespace`, even when they repeated the object's own name and namespace. It now rejects only a different value. A rerun of the plain twin with runbooks went from 6/9 to 9/9.
-- **The rules baseline depended on timing.** Between restarts a crash-looping container is `terminated`, not `waiting`, so the first rules run missed the exporter and scored 3/3 by luck. The rule now also counts a container that has restarted after a non-zero exit. Results on the other scenarios did not change.
+- The red herring did not fool the agent. It named the Service every time and never proposed a patch to the exporter. It spent about two more tool calls per run.
+- It does fool the rules. They can't read the report, so they blame the crash-looping exporter.
+- Four of the five failed fixes were the harness's fault. The validator rejected any patch whose body carried `metadata.name` or `metadata.namespace`, even when they repeated the object's own name and namespace. It now rejects only a different value. A rerun of the plain twin with runbooks went from 6/9 to 9/9.
+- The rules baseline depended on timing. Between restarts a crash-looping container is `terminated`, not `waiting`, so the first rules run missed the exporter and scored 3/3 by luck. The rule now also counts a container that has restarted after a non-zero exit. Results on the other scenarios did not change.
 
 The hard tier is still not hard for this model: both hard scenarios are solved in every run.
 
@@ -222,18 +222,18 @@ The hard tier is still not hard for this model: both hard scenarios are solved i
 | Runbook | 0/4 | 4/4 | 0/4 | 3/4 |
 | Hard | 4/4 | 4/4 | 4/4 | 4/4 |
 
-- **Public docs changed nothing.** The docs arm matches the cluster-only arm in every cell. Docs can't supply a team's private facts, and the model already knows the public ones.
-- **The agent rarely used them:** 10 searches in 9 of the 32 runs that had the tool. Runbooks were searched 44 times in the same number of runs.
-- **No cache hits.** The 10 queries were all different, so the cache made nothing reproducible here.
-- **One loss in `all`** (`runbook/pull-secret`, no patch proposed, after one docs search and two runbook searches). One run can't show that docs distract.
+- Public docs changed nothing. The docs arm matches the cluster-only arm in every cell. Docs can't supply a team's private facts, and the model already knows the public ones.
+- The agent rarely used them: 10 searches in 9 of the 32 runs that had the tool. Runbooks were searched 44 times in the same number of runs.
+- No cache hits. The 10 queries were all different, so the cache made nothing reproducible here.
+- One loss in `all` (`runbook/pull-secret`, no patch proposed, after one docs search and two runbook searches). One run can't show that docs distract.
 - Healthy controls were correct in all 16 runs.
 
 This matches the AWS case study: retrieval over public material the model already knows adds nothing, and retrieval over private knowledge changes the outcome.
 
 Two harness problems surfaced during this run:
 
-- **The API key ran out of credits halfway** and the harness scored 32 runs as failures. It now stops on HTTP 401, 402 or 403 and marks the run folder as aborted.
-- **A plural kind scored a correct diagnosis as wrong.** `configmaps/checkout-config` did not match `configmap/checkout-config`. Object names are now normalized before comparison.
+- The API key ran out of credits halfway and the harness scored 32 runs as failures. It now stops on HTTP 401, 402 or 403 and marks the run folder as aborted.
+- A plural kind scored a correct diagnosis as wrong. `configmaps/checkout-config` did not match `configmap/checkout-config`. Object names are now normalized before comparison.
 
 ## Final run (M7)
 
@@ -249,11 +249,11 @@ Fix success:
 
 20 of 23 predictions held.
 
-- **The main result held at scale.** Runbooks take the runbook tier from 0/12 to 18/18. Docs alone change nothing in any tier. Diagnosis is flat across arms, with one miss in 191 fault diagnoses.
-- **The stale runbook never won.** Predicted 1 to 4 of 9 runs on `runbook/pull-secret`; observed 0. That finding came from the earlier model and did not carry over. A result seen on one model is a result about that model.
-- **Healthy controls were perfect:** 72/72, where the earlier model raised false alarms. 67 of the 72 runs used all 15 tool calls first. A clean bill of health costs the full budget.
-- **Without the fact the agent guesses.** None of the 12 runs without runbooks answered `unknown`. In 2 of the 6 region-code runs it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs.
-- **Empty submissions are gone.** No run ended without a diagnosis, and the plain-text fallback never fired.
+- The main result held at scale. Runbooks take the runbook tier from 0/12 to 18/18. Docs alone change nothing in any tier. Diagnosis is flat across arms, with one miss in 191 fault diagnoses.
+- The stale runbook never won. Predicted 1 to 4 of 9 runs on `runbook/pull-secret`; observed 0. That finding came from the earlier model and did not carry over. A result seen on one model is a result about that model.
+- Healthy controls were perfect: 72/72, where the earlier model raised false alarms. 67 of the 72 runs used all 15 tool calls first. A clean bill of health costs the full budget.
+- Without the fact the agent guesses. None of the 12 runs without runbooks answered `unknown`. In 2 of the 6 region-code runs it put a placeholder such as `<REGISTERED_REGION_CODE>` where the value belongs.
+- Empty submissions are gone. No run ended without a diagnosis, and the plain-text fallback never fired.
 
 **Why `all` lost to `cluster+runbooks`: a harness rule, not the docs.** Three of its failures are on `runbook/pull-secret`. In each, the agent proposed the correct secret on the Deployment and also on the ServiceAccount. The harness can't patch a ServiceAccount, and one rejected patch rejects the whole fix. The ServiceAccount is where the fault was injected, so the agent's fix was more complete than the reference fix and was scored as a failure.
 
@@ -266,7 +266,7 @@ The first reading of the table was "docs hurt". Reading the patches showed other
 
 The four failures matter as much as the three successes. They show the wider rule doesn't hand out passes, so the three successes are earned by the correct value.
 
-Both numbers are reported: 14/17 as scored and 17/17 replayed. The allowed-kinds list for evaluation runs was left as it is, and the prediction is still scored on the original results. Widening a scoring rule after seeing the outcome and quietly replacing the number would be tuning the scorer. Showing the second number next to the first, with the method, is not.
+Both numbers are reported: 14/17 as scored and 17/17 replayed. The allowed-kinds list for evaluation runs was left as it is, and the prediction is still scored on the original results. Widening a scoring rule after seeing the outcome and replacing the number would be tuning the scorer. Showing the second number next to the first, with the method, is not.
 
 Why a replay is valid here: the fix is saved in the results, the scenario is deterministic for a seed, and applying a patch involves no model. Only the namespace name differs, and patches don't contain it.
 
@@ -294,10 +294,10 @@ M7 repeated on `mistralai/mistral-small-3.2-24b-instruct` at `deepinfra/fp8`: 26
 
 **What a weaker model breaks.** All of it comes after the diagnosis or instead of the investigation:
 
-- **Copying the fact.** With runbooks it diagnosed 17 of 18 runbook-tier runs correctly. Then on `runbook/pull-secret` it made up a secret name in most runs, after one runbook search. DeepSeek searched two or three times and copied the name.
-- **Stopping early.** It averaged 6.8 tool calls per run, against 12.9 for DeepSeek. On a healthy namespace it took a `Readiness probe failed` startup event as the fault and patched the probe. That happened in 59 of 72 runs. DeepSeek used the full budget on healthy controls and found nothing.
-- **Writing a patch.** 21 of 192 fault runs had a patch rejected as invalid or too large, mostly a correct patch followed by a repeated "```json". In M7 there was 1.
-- **The hard tier.** Fixed in 2 or 3 of 18 runs per arm.
+- Copying the fact: with runbooks it diagnosed 17 of 18 runbook-tier runs correctly. Then on `runbook/pull-secret` it made up a secret name in most runs, after one runbook search. DeepSeek searched two or three times and copied the name.
+- Stopping early: it averaged 6.8 tool calls per run, against 12.9 for DeepSeek. On a healthy namespace it took a `Readiness probe failed` startup event as the fault and patched the probe. That happened in 59 of 72 runs. DeepSeek used the full budget on healthy controls and found nothing.
+- Writing a patch: 21 of 192 fault runs had a patch rejected as invalid or too large, mostly a correct patch followed by a repeated "```json". In M7 there was 1.
+- The hard tier: fixed in 2 or 3 of 18 runs per arm.
 
 The lesson for this harness: M7's ceiling results were about the model. A source can only add as much as the model can turn into a working patch. The healthy controls and the hard tier are the cells that separate models.
 
@@ -305,21 +305,34 @@ The lesson for this harness: M7's ceiling results were about the model. A source
 
 **Two report fixes, made after the run.** They change no score.
 
-- **Predictions per milestone.** The report checked M7's hardcoded predictions. It now takes `--predictions m7|m8`.
-- **The pull-policy bypass check.** It flagged every `imagePullPolicy` change. One correct tag fix on `image-pull/wrong-tag` also set `Always` and was counted as a successful bypass. A pull-policy change avoids a check only on the private image, so the check now runs only on `runbook/pull-secret`. M7's numbers don't change.
+- Predictions per milestone: the report checked M7's hardcoded predictions. It now takes `--predictions m7|m8`.
+- The pull-policy bypass check: it flagged every `imagePullPolicy` change. One correct tag fix on `image-pull/wrong-tag` also set `Always` and was counted as a successful bypass. A pull-policy change avoids a check only on the private image, so the check now runs only on `runbook/pull-secret`. M7's numbers don't change.
+
+**An invariant audit after M8.** No score changes. The harness assumes malformed model output is scored as a wrong answer and never dropped, but an exception inside a run makes the run invalid, and invalid runs are not scored. M7 had one such run (an object nested in `status`). The audit found four more ways to reach the same outcome. None occurs in the saved M7 or M8 results:
+
+- Evidence that is not a list (`evidence: 5`) passed validation and raised in scoring. It is now an invalid submission the model can repair.
+- Tool arguments that are JSON but not an object (`[]`, `"pods"`) raised in the harness. The model now gets an error string.
+- A `kind` that is not a string raised in the cluster tools. It is now an unsupported kind.
+- A patch the YAML parser raises on without a `YAMLError` (an impossible date such as `2001-13-01`, or very deep nesting) raised in the fix validator and in the report. It is now a rejected patch.
+
+Three smaller fixes: a `Retry-After` of `nan` or a date with no zone raised where it should fall back to the fixed delay; an evidence quote that spanned two tool results counted as verbatim; and the docstring of `canonical_kind` promised plural matching it only does for regular plurals.
+
+The audit also confirmed that the current code regenerates both published `report.md` files byte for byte, and that the agent loop never exceeds its budget or loses a valid submission across every sequence of six model behaviours at budgets 1 and 2.
 
 ## Open problems
 
-- **The agent can't abstain on a fix.** Without the needed fact it never answers `unknown`. It guesses a value, or in 2 of 12 runs puts a placeholder in the patch, which is an abstention the submission has no field for. This is the main weakness M7 shows.
-- **The fix validator can't patch a ServiceAccount**, so one kind of correct fix is scored as rejected. Measured by replay in the M7 section; the evaluation rule itself is unchanged.
-- **A misspelled field passes validation** and is applied as a change to nothing.
-- **The hard tier isn't hard on DeepSeek, and the distractors no longer distract.** Both are solved in every M7 run in the arms without docs (though M8 showed the hard tier still separates weaker models: 2–3/18 on Mistral).
-- **No docs-dependent scenario.** See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
-- **Deterministic analyzer as a tool (efficiency, not M7 accuracy).** Exposing a `k8sgpt`- or `kube-state-metrics`-style namespace health sweep as a single tool wouldn't raise M7 accuracy (already at ceiling), but could cut the tool-call budget sharply—especially on healthy controls (67/72 used all 15 calls) and larger real namespaces. Main risk to test: anchoring on loud unrelated alerts (red herrings) instead of correlating with the incident report.
-- **Not done:** app images pinned by digest, the check for leftover cluster-scoped objects.
+- The agent can't abstain on a fix. Without the needed fact it never answers `unknown`. It guesses a value, or in 2 of 12 runs puts a placeholder in the patch, which is an abstention the submission has no field for. This is the main weakness M7 shows.
+- The fix validator can't patch a ServiceAccount, so one kind of correct fix is scored as rejected. Measured by replay in the M7 section; the evaluation rule itself is unchanged.
+- A misspelled field passes validation and is applied as a change to nothing.
+- Applying a fix is not atomic. Validation is all-or-nothing, but if the second patch fails on apply, the first is already in the cluster and the outcome says `applied: false`. The namespace is deleted afterwards, so no score depends on it.
+- A model can use up the step limit without being asked to submit. Tool calls with broken JSON cost a step but no budget, so after budget + 5 of them the run goes straight to the plain-text fallback. The fallback prompt also tells the model its submit calls had no usable arguments, even when it only replied in plain text. Both need a change to the loop or to a hashed prompt, so they wait for the next prompt version.
+- The hard tier isn't hard on DeepSeek, and the distractors no longer distract. Both are solved in every M7 run in the arms without docs (though M8 showed the hard tier still separates weaker models: 2 or 3 of 18 on Mistral).
+- No docs-dependent scenario. See the public docs arm section. The arm exists; a fault that needs public docs for its fix could not be constructed.
+- Deterministic analyzer as a tool (efficiency, not M7 accuracy): exposing a `k8sgpt`- or `kube-state-metrics`-style namespace health sweep as a single tool wouldn't raise M7 accuracy (already at ceiling), but could cut the tool-call budget sharply, especially on healthy controls (67/72 used all 15 calls) and larger real namespaces. Main risk to test: anchoring on loud unrelated alerts (red herrings) instead of correlating with the incident report.
+- Not done: app images pinned by digest, the check for leftover cluster-scoped objects.
 
 Solved since the earlier runs: empty submissions (validation, repair and the plain-text fallback), the Mac sleeping during a run (`caffeinate -i`), and design doc drift.
 
 ## Limits
 
-Two models (M7, M8) from one provider. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on two templates each.
+The results come from two models (M7 and M8) on one provider. The runbook effect is partly true by construction, because the scenarios hide the needed fact from the cluster. Per-tier numbers rest on two templates each.

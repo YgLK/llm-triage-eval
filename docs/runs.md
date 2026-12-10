@@ -11,12 +11,12 @@ Both runs used 8 scenarios, the arms `cluster`, `cluster+runbooks`, `cluster+doc
 
 ## What a run folder holds
 
-From now on, every run folder under `outputs/triage/runs/` records:
+Every run folder under `outputs/triage/runs/` records:
 
-- **`manifest.json`:** the model, the endpoint and the inference settings. Also `prompt_version`, `prompt_sha`, `scenarios_sha`, `runbooks_sha`, `runbook_index_sha` and `retrieval` (embedding model, top k, distance), and the git commit as secondary detail.
-- **`prompt.md`:** the exact prompts and tool schemas.
-- **`inputs/scenarios/` and `inputs/runbooks/`:** copies of the scenario and runbook files. `diff -r runA/inputs runB/inputs` shows what changed between two runs, without git.
-- **`results.jsonl`, `traces/` and `summary.md`:** one result and one trace per run, plus the summary.
+- `manifest.json`: the model, the endpoint and the inference settings. Also `prompt_version`, `prompt_sha`, `scenarios_sha`, `runbooks_sha`, `runbook_index_sha` and `retrieval` (embedding model, top k, distance), and the git commit as secondary detail.
+- `prompt.md`: the exact prompts and tool schemas.
+- `inputs/scenarios/` and `inputs/runbooks/`: copies of the scenario and runbook files. `diff -r runA/inputs runB/inputs` shows what changed between two runs, without git.
+- `results.jsonl`, `traces/` and `summary.md`: one result and one trace per run, plus the summary.
 
 The hashes come from `tree_sha` and `prompt_sha` in `triage/harness.py`.
 
@@ -47,5 +47,5 @@ For these two runs the runbook index can't be checked after the fact. The runboo
 
 ## Run notes
 
-- **DeepSeek V4.1 Flash:** 7 harness invocations from a worktree pinned to the predictions commit. One run was invalid, a validator error on a malformed submission. The [predictions](design/m7-predictions.md) held 20 of 23.
-- **Mistral Small 3.2:** 18 harness invocations, one tier and one seed each, with 1 worker. They ran from a worktree pinned at `bd7daf6`. One earlier launch stopped after 49 runs on a DeepInfra HTTP 429 and was discarded whole. Another was stopped by hand to fix the log output. The [predictions](design/m8-predictions.md) held 12 of 22.
+- DeepSeek V4.1 Flash: 7 harness invocations from a worktree pinned to the predictions commit. One run was invalid, a validator error on a malformed submission. The [predictions](design/m7-predictions.md) held 20 of 23.
+- Mistral Small 3.2: 18 harness invocations, one tier and one seed each, with 1 worker. They ran from a worktree pinned at `bd7daf6`. One earlier launch stopped after 49 runs on a DeepInfra HTTP 429 and was discarded whole. Another was stopped by hand to fix the log output. The [predictions](design/m8-predictions.md) held 12 of 22.
