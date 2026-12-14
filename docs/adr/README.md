@@ -10,4 +10,4 @@ Each record captures one decision: its context, the decision, its consequences a
 | [0004](0004-injected-faults-as-answer-keys.md) | Use injected faults as answer keys | Accepted |
 | [0005](0005-hand-written-agent-loop.md) | Write the agent loop by hand instead of using LangGraph | Accepted |
 
-The system design is in [docs/design/incident-triage.md](../design/incident-triage.md).
+See [README.md](../../README.md) for the system overview and [TRIAGE_CASE_STUDY.md](../TRIAGE_CASE_STUDY.md) for the full evaluation.

@@ -221,4 +221,4 @@ All 5 failures in DeepSeek's `all` arm (and many of Mistral's formatting and dis
 
 - [README](../README.md#run-it): setup and run commands
 - [runs.md](runs.md): committed reports, scored results, manifests, and output folder layout
-- [incident-triage-decisions.md](../wiki/triage/incident-triage-decisions.md): exploratory runs and design trade-offs
+- [adr/README.md](adr/README.md): architecture decision records

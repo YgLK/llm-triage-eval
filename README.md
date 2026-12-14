@@ -116,14 +116,7 @@ On DeepSeek, only the 4 missed tests in the `all` setup had mixed repeat results
 │   ├── TRIAGE_CASE_STUDY.md                # Method, results, and limits
 │   ├── runs.md                             # Index of evaluations (model, prompt version, input hashes, retrieval settings)
 │   ├── MAP.md                              # Where to change what (kept in sync by a test)
-│   ├── adr/                                # Architecture decision records
-│   └── design/
-│       ├── incident-triage.md              # Full system design
-│       ├── m7-predictions.md               # Pre-committed predictions for M7
-│       └── m8-predictions.md               # Pre-committed predictions for M8
-└── wiki/
-    └── triage/
-        └── incident-triage-decisions.md    # Design trade-offs and what each evaluation exposed
+│   └── adr/                                # Architecture decision records
 ```
 
 ## Run it
@@ -167,12 +160,12 @@ uv run pytest tests/triage -q
 
 This repository started as a retrieval-augmented assistant called SupportGraph that answered questions from Kubernetes documentation, and the triage harness grew out of it. Two measurements ended that design:
 
-- In the [AWS study-assistant experiment](docs/AWS_CASE_STUDY.md), retrieved course slides did not improve answers. The model already knew the material.
+- In an earlier AWS study-assistant experiment, retrieved course slides did not improve answers. The model already knew the material.
 - A check on recent Kubernetes releases showed the model inventing feature gate names it didn't know, while the project's own pinned index was too stale to help and an off-the-shelf docs tool (Context7) already did the job.
 
 The conclusion was that your own index is only worth building over knowledge no public tool has. The triage project tests that directly, and its result agrees: private runbooks changed outcomes and public docs did not.
 
-The earlier project is described in [docs/archive/LEGACY_RAG.md](docs/archive/LEGACY_RAG.md). Its code, and the AWS experiment tools, were removed from `main` and are kept at the `v0-rag-qa` tag.
+The earlier RAG project's code and AWS experiment tools were removed from `main` and are kept at the `v0-rag-qa` tag.
 
 ## Limits
 

@@ -13,8 +13,17 @@ __pycache__/
 /outputs/
 /logs/
 
-# Local data and raw wiki sources
+# Local data, wiki and historical docs kept out of git
+/AGENTS.md
 /raw/
+/wiki/
+/ROADMAP.md
+/docs/AWS_CASE_STUDY.md
+/docs/archive/
+/docs/design/
 *.pg.dump
+
+# Personal study and interview notes
+INTERVIEW_NOTES.md
 
 .DS_Store
