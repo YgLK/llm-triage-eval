@@ -99,6 +99,17 @@ def diagnose(objects: Objects) -> dict[str, Any]:
 
     Rules run from the most specific signal to the least: a pod that can't
     pull or keeps crashing explains a stuck rollout, so those come first.
+    Separate passes keep rule precedence independent of pod order; namespaces
+    only hold a handful of pods, so scanning pods multiple times is cheap.
+
+    Precedence:
+    1. image_pull (pod waiting on image pull error)
+    2. crash_loop (pod waiting on crash error, or terminated with restarts)
+    3. scheduling (pod Unschedulable)
+    4. storage (PVC Pending)
+    5. service_dns (Service with selector and no ready endpoints)
+    6. rollout (Deployment rollout incomplete)
+    7. no_fault
     """
     pods = objects.get("pods", [])
     for reasons, category in (
@@ -122,12 +133,14 @@ def diagnose(objects: Objects) -> dict[str, Any]:
                 f"persistentvolumeclaim/{claim['metadata']['name']}",
                 "Pending",
             )
+
     for service in objects.get("services", []):
         name = service["metadata"]["name"]
         if service.get("spec", {}).get("selector") and not _ready_endpoints(
             name, objects
         ):
             return _fault("service_dns", f"service/{name}", "no ready endpoints")
+
     for deployment in objects.get("deployments", []):
         if not rollout_complete(deployment):
             name = deployment["metadata"]["name"]
